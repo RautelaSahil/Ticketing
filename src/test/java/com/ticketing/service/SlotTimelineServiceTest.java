@@ -2,11 +2,15 @@ package com.ticketing.service;
 
 import com.ticketing.config.BookingProperties;
 import com.ticketing.dto.SlotAction;
+import com.ticketing.dto.SlotTimelineItemDto;
 import com.ticketing.dto.SlotTimelineResponse;
 import com.ticketing.exception.ResourceNotFoundException;
+import com.ticketing.model.ClaimRound;
+import com.ticketing.model.ClaimRoundStatus;
 import com.ticketing.model.Reservation;
 import com.ticketing.model.ReservationStatus;
 import com.ticketing.model.Room;
+import com.ticketing.repository.ClaimRoundRepository;
 import com.ticketing.repository.ReservationRepository;
 import com.ticketing.repository.RoomRepository;
 import com.ticketing.security.UserPrincipal;
@@ -40,6 +44,9 @@ class SlotTimelineServiceTest {
     @Mock
     private ReservationRepository reservationRepository;
 
+    @Mock
+    private ClaimRoundRepository claimRoundRepository;
+
     private BookingProperties bookingProperties;
     private Clock fixedClock;
     private SlotTimelineService timelineService;
@@ -56,7 +63,13 @@ class SlotTimelineServiceTest {
         bookingProperties.setMaxFutureReservationsPerUser(12);
 
         fixedClock = Clock.fixed(now, ZoneOffset.UTC);
-        timelineService = new SlotTimelineService(roomRepository, reservationRepository, bookingProperties, fixedClock);
+        timelineService = new SlotTimelineService(
+                roomRepository,
+                reservationRepository,
+                claimRoundRepository,
+                bookingProperties,
+                fixedClock
+        );
     }
 
     private UserPrincipal createUser(String id, String username) {
@@ -195,5 +208,62 @@ class SlotTimelineServiceTest {
         assertThat(item5.getAction()).isEqualTo(SlotAction.YOURS_SCHEDULED);
         assertThat(item5.isCancellable()).isTrue();
         assertThat(item5.getWaitingCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("Active claim round: scheduled user sees CLAIM_OPEN with deadline, stranger sees UNAVAILABLE")
+    void getTimeline_activeClaimRound_scheduledUserAndStranger() {
+        Room room = Room.builder().id("room-1").roomNumber("101").active(true).build();
+        when(roomRepository.findById("room-1")).thenReturn(Optional.of(room));
+
+        Instant slot = Instant.parse("2026-11-10T12:30:00Z");
+        Instant roundExpiry = now.plusSeconds(120);
+
+        UserPrincipal alice = createUser("u-alice", "alice");
+        UserPrincipal stranger = createUser("u-stranger", "stranger");
+
+        // Alice is scheduled for the slot
+        Reservation scheduledAlice = Reservation.builder()
+                .id("res-sched")
+                .roomId("room-1")
+                .userId(alice.getId())
+                .slotStart(slot)
+                .slotEnd(slot.plus(Duration.ofMinutes(5)))
+                .status(ReservationStatus.SCHEDULED)
+                .build();
+
+        when(reservationRepository.findByRoomIdAndSlotStartBetweenAndStatusIn(eq("room-1"), any(), any(), any()))
+                .thenReturn(List.of(scheduledAlice));
+
+        ClaimRound activeRound = ClaimRound.builder()
+                .id("round-1")
+                .roomId("room-1")
+                .slotStart(slot)
+                .status(ClaimRoundStatus.OPEN)
+                .expiresAt(roundExpiry)
+                .build();
+
+        when(claimRoundRepository.findActiveOpenRoundsForRoomAndSlots(eq("room-1"), any(), eq(now)))
+                .thenReturn(List.of(activeRound));
+
+        // 1. Scheduled user Alice views timeline
+        SlotTimelineResponse aliceResponse = timelineService.getTimelineForRoom("room-1", alice);
+        SlotTimelineItemDto aliceSlot = aliceResponse.getSlots().stream()
+                .filter(s -> s.getSlotStart().equals(slot))
+                .findFirst().orElseThrow();
+
+        assertThat(aliceSlot.getAction()).isEqualTo(SlotAction.CLAIM_OPEN);
+        assertThat(aliceSlot.isClaimable()).isTrue();
+        assertThat(aliceSlot.getClaimDeadline()).isEqualTo(roundExpiry);
+
+        // 2. Stranger views timeline
+        SlotTimelineResponse strangerResponse = timelineService.getTimelineForRoom("room-1", stranger);
+        SlotTimelineItemDto strangerSlot = strangerResponse.getSlots().stream()
+                .filter(s -> s.getSlotStart().equals(slot))
+                .findFirst().orElseThrow();
+
+        assertThat(strangerSlot.getAction()).isEqualTo(SlotAction.UNAVAILABLE);
+        assertThat(strangerSlot.isClaimable()).isFalse();
+        assertThat(strangerSlot.getClaimDeadline()).isNull();
     }
 }

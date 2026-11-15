@@ -8,6 +8,7 @@ import com.ticketing.exception.ResourceNotFoundException;
 import com.ticketing.model.Reservation;
 import com.ticketing.model.ReservationStatus;
 import com.ticketing.model.Room;
+import com.ticketing.repository.ClaimRoundRepository;
 import com.ticketing.repository.ReservationRepository;
 import com.ticketing.repository.RoomRepository;
 import com.ticketing.security.UserPrincipal;
@@ -29,6 +30,7 @@ public class FutureBookingService {
 
     private final RoomRepository roomRepository;
     private final ReservationRepository reservationRepository;
+    private final ClaimRoundRepository claimRoundRepository;
     private final BookingProperties bookingProperties;
     private final Clock clock;
 
@@ -84,6 +86,11 @@ public class FutureBookingService {
         );
         if (alreadyReservedByUser) {
             throw new ResourceConflictException("You have already reserved this room for this interval");
+        }
+
+        // 5b. Guard against direct booking during an active claim round
+        if (claimRoundRepository.existsActiveOpenRound(room.getId(), slotStart, now)) {
+            throw new ResourceConflictException("This slot is currently open for claim by queued waiting users");
         }
 
         Instant slotEnd = slotStart.plus(TimeSlotUtils.INTERVAL_DURATION);

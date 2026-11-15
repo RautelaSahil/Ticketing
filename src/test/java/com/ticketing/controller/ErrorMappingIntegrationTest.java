@@ -5,6 +5,7 @@ import com.ticketing.exception.ResourceNotFoundException;
 import com.ticketing.service.BatchBookingService;
 import com.ticketing.service.BookingService;
 import com.ticketing.service.CancelService;
+import com.ticketing.service.ClaimRoundService;
 import com.ticketing.service.FutureBookingService;
 import com.ticketing.service.MyReservationsService;
 import com.ticketing.service.SlotTimelineService;
@@ -47,15 +48,19 @@ class ErrorMappingIntegrationTest {
     @Mock
     private MyReservationsService myReservationsService;
 
+    @Mock
+    private ClaimRoundService claimRoundService;
+
     @BeforeEach
     void setUp() {
         BookingController bookingController = new BookingController(bookingService, batchBookingService, futureBookingService);
         CancelController cancelController = new CancelController(cancelService);
         RoomTimelineController timelineController = new RoomTimelineController(slotTimelineService);
         MyReservationsController myReservationsController = new MyReservationsController(myReservationsService);
+        ClaimController claimController = new ClaimController(claimRoundService);
 
         mockMvc = MockMvcBuilders
-                .standaloneSetup(bookingController, cancelController, timelineController, myReservationsController)
+                .standaloneSetup(bookingController, cancelController, timelineController, myReservationsController, claimController)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }
@@ -159,5 +164,35 @@ class ErrorMappingIntegrationTest {
                 .andExpect(jsonPath("$.status").value(404))
                 .andExpect(jsonPath("$.error").value("Not Found"))
                 .andExpect(jsonPath("$.message").value("Reservation not found with ID: res-unknown"));
+    }
+
+    @Test
+    @DisplayName("409 Conflict when claiming slot that was already claimed or round expired")
+    void claim_conflict_returns409() throws Exception {
+        when(claimRoundService.claimSlot(any(), any()))
+                .thenThrow(new ResourceConflictException("This slot was just claimed by another queued user"));
+
+        mockMvc.perform(post("/api/reservations/claim")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roomId\": \"r-1\", \"slotStart\": \"2026-11-10T12:30:00Z\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.error").value("Conflict"))
+                .andExpect(jsonPath("$.message").value("This slot was just claimed by another queued user"));
+    }
+
+    @Test
+    @DisplayName("400 Bad Request when claim request body is missing required fields")
+    void claim_missingFields_returns400() throws Exception {
+        when(claimRoundService.claimSlot(any(), any()))
+                .thenThrow(new IllegalArgumentException("Room ID and slot start time must not be null"));
+
+        mockMvc.perform(post("/api/reservations/claim")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roomId\": null, \"slotStart\": null}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Bad Request"))
+                .andExpect(jsonPath("$.message").value("Room ID and slot start time must not be null"));
     }
 }

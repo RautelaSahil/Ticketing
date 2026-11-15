@@ -1,10 +1,14 @@
 package com.ticketing.service;
 
 import com.ticketing.config.BookingProperties;
+import com.ticketing.dto.FutureReservationSummaryDto;
 import com.ticketing.dto.MyFutureReservationsResponse;
+import com.ticketing.model.ClaimRound;
+import com.ticketing.model.ClaimRoundStatus;
 import com.ticketing.model.Reservation;
 import com.ticketing.model.ReservationStatus;
 import com.ticketing.model.Room;
+import com.ticketing.repository.ClaimRoundRepository;
 import com.ticketing.repository.ReservationRepository;
 import com.ticketing.repository.RoomRepository;
 import com.ticketing.security.UserPrincipal;
@@ -36,6 +40,9 @@ class MyReservationsServiceTest {
     @Mock
     private RoomRepository roomRepository;
 
+    @Mock
+    private ClaimRoundRepository claimRoundRepository;
+
     private BookingProperties bookingProperties;
     private Clock fixedClock;
     private MyReservationsService myReservationsService;
@@ -55,6 +62,7 @@ class MyReservationsServiceTest {
         myReservationsService = new MyReservationsService(
                 reservationRepository,
                 roomRepository,
+                claimRoundRepository,
                 bookingProperties,
                 fixedClock
         );
@@ -131,5 +139,49 @@ class MyReservationsServiceTest {
         assertThat(item2.getStatus()).isEqualTo(ReservationStatus.SCHEDULED);
         assertThat(item2.isCancellable()).isTrue();
         assertThat(item2.getCancellationDeadline()).isEqualTo(slot2.minus(Duration.ofMinutes(10)));
+        assertThat(item2.isClaimable()).isFalse();
+        assertThat(item2.getClaimDeadline()).isNull();
+    }
+
+    @Test
+    @DisplayName("Marks SCHEDULED reservation as claimable when an active round is open")
+    void getMyFutureReservations_scheduledWithActiveClaimRound_markedClaimable() {
+        Instant slot = Instant.parse("2026-11-10T12:30:00Z");
+        Instant roundExpiry = now.plusSeconds(120);
+
+        Reservation scheduledRes = Reservation.builder()
+                .id("res-sched")
+                .userId(alice.getId())
+                .roomId("room-1")
+                .slotStart(slot)
+                .slotEnd(slot.plus(Duration.ofMinutes(5)))
+                .status(ReservationStatus.SCHEDULED)
+                .createdAt(now.minusSeconds(30))
+                .build();
+
+        when(reservationRepository.findByUserIdAndSlotStartGreaterThanEqualAndStatusInOrderBySlotStartAsc(
+                eq(alice.getId()), eq(now), any()))
+                .thenReturn(List.of(scheduledRes));
+
+        Room r1 = Room.builder().id("room-1").roomNumber("101").build();
+        when(roomRepository.findAllById(any())).thenReturn(List.of(r1));
+
+        ClaimRound activeRound = ClaimRound.builder()
+                .id("round-1")
+                .roomId("room-1")
+                .slotStart(slot)
+                .status(ClaimRoundStatus.OPEN)
+                .expiresAt(roundExpiry)
+                .build();
+
+        when(claimRoundRepository.findActiveOpenRoundsForRoomAndSlots(eq("room-1"), eq(List.of(slot)), eq(now)))
+                .thenReturn(List.of(activeRound));
+
+        MyFutureReservationsResponse response = myReservationsService.getMyFutureReservations(alice);
+
+        assertThat(response.getReservations()).hasSize(1);
+        FutureReservationSummaryDto item = response.getReservations().get(0);
+        assertThat(item.isClaimable()).isTrue();
+        assertThat(item.getClaimDeadline()).isEqualTo(roundExpiry);
     }
 }

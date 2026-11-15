@@ -41,6 +41,9 @@ class CancelServiceTest {
     @Mock
     private ReservationRepository reservationRepository;
 
+    @Mock
+    private ClaimRoundService claimRoundService;
+
     private BookingProperties bookingProperties;
     private Clock fixedClock;
     private CancelService cancelService;
@@ -62,6 +65,7 @@ class CancelServiceTest {
         cancelService = new CancelService(
                 mongoOperations,
                 reservationRepository,
+                claimRoundService,
                 bookingProperties,
                 fixedClock
         );
@@ -95,6 +99,9 @@ class CancelServiceTest {
         assertThat(response.getPreviousStatus()).isEqualTo(ReservationStatus.BOOKED);
         assertThat(response.getCancelledAt()).isEqualTo(now);
         assertThat(response.getMessage()).isEqualTo("Reservation successfully cancelled");
+
+        // Verify claim round service was called on BOOKED cancellation
+        org.mockito.Mockito.verify(claimRoundService).openRoundIfQueuePresent("room-1", slotStart);
     }
 
     @Test
@@ -117,6 +124,9 @@ class CancelServiceTest {
 
         assertThat(response.getReservationId()).isEqualTo("res-sched");
         assertThat(response.getPreviousStatus()).isEqualTo(ReservationStatus.SCHEDULED);
+
+        // Verify claim round service was NOT called when cancelling SCHEDULED
+        org.mockito.Mockito.verifyNoInteractions(claimRoundService);
     }
 
     @Test

@@ -29,6 +29,7 @@ public class CancelService {
 
     private final MongoOperations mongoOperations;
     private final ReservationRepository reservationRepository;
+    private final ClaimRoundService claimRoundService;
     private final BookingProperties bookingProperties;
     private final Clock clock;
 
@@ -68,6 +69,12 @@ public class CancelService {
         if (modified != null) {
             log.info("User '{}' cancelled reservation '{}' (previous status: {})",
                     currentUser.getUsername(), reservationId, modified.getStatus());
+
+            // Phase 5 Trigger: If a BOOKED slot was released, open a claim round if queued users exist
+            if (modified.getStatus() == ReservationStatus.BOOKED) {
+                claimRoundService.openRoundIfQueuePresent(modified.getRoomId(), modified.getSlotStart());
+            }
+
             return CancelReservationResponse.builder()
                     .reservationId(reservationId)
                     .previousStatus(modified.getStatus())

@@ -5,9 +5,11 @@ import com.ticketing.dto.SlotAction;
 import com.ticketing.dto.SlotTimelineItemDto;
 import com.ticketing.dto.SlotTimelineResponse;
 import com.ticketing.exception.ResourceNotFoundException;
+import com.ticketing.model.ClaimRound;
 import com.ticketing.model.Reservation;
 import com.ticketing.model.ReservationStatus;
 import com.ticketing.model.Room;
+import com.ticketing.repository.ClaimRoundRepository;
 import com.ticketing.repository.ReservationRepository;
 import com.ticketing.repository.RoomRepository;
 import com.ticketing.security.UserPrincipal;
@@ -31,6 +33,7 @@ public class SlotTimelineService {
 
     private final RoomRepository roomRepository;
     private final ReservationRepository reservationRepository;
+    private final ClaimRoundRepository claimRoundRepository;
     private final BookingProperties bookingProperties;
     private final Clock clock;
 
@@ -73,6 +76,12 @@ public class SlotTimelineService {
         Map<Instant, List<Reservation>> bySlot = reservations.stream()
                 .collect(Collectors.groupingBy(r -> r.getSlotStart()));
 
+        // Batch fetch active open claim rounds for this room
+        List<ClaimRound> activeRounds = claimRoundRepository.findActiveOpenRoundsForRoomAndSlots(
+                room.getId(), slotStarts, now);
+        Map<Instant, ClaimRound> activeRoundsBySlot = activeRounds.stream()
+                .collect(Collectors.toMap(r -> r.getSlotStart(), r -> r));
+
         String currentUserId = (currentUser != null) ? currentUser.getId() : null;
 
         List<SlotTimelineItemDto> slotItems = new ArrayList<>(slotStarts.size());
@@ -80,6 +89,9 @@ public class SlotTimelineService {
         for (Instant slotStart : slotStarts) {
             Instant slotEnd = slotStart.plus(TimeSlotUtils.INTERVAL_DURATION);
             List<Reservation> slotReservations = bySlot.getOrDefault(slotStart, List.of());
+
+            ClaimRound activeRound = activeRoundsBySlot.get(slotStart);
+            boolean hasActiveRound = (activeRound != null && activeRound.getExpiresAt().isAfter(now));
 
             Reservation bookedRes = null;
             long scheduledCount = 0;
@@ -103,13 +115,24 @@ public class SlotTimelineService {
             SlotAction action;
             boolean cancellable = false;
             Instant cancellationDeadline = slotStart.minus(cutoffDuration);
+            boolean claimable = false;
+            Instant claimDeadline = null;
 
             if (userIsBooked) {
                 action = SlotAction.YOURS_BOOKED;
                 cancellable = TimeSlotUtils.isCancellationAllowed(slotStart, now, cutoffDuration);
             } else if (userIsScheduled) {
-                action = SlotAction.YOURS_SCHEDULED;
+                if (hasActiveRound && activeRound != null) {
+                    action = SlotAction.CLAIM_OPEN;
+                    claimable = true;
+                    claimDeadline = activeRound.getExpiresAt();
+                } else {
+                    action = SlotAction.YOURS_SCHEDULED;
+                }
                 cancellable = TimeSlotUtils.isCancellationAllowed(slotStart, now, cutoffDuration);
+            } else if (hasActiveRound) {
+                // Active claim round underway for queued users; direct booking blocked
+                action = SlotAction.UNAVAILABLE;
             } else if (bookedRes == null) {
                 // Free slot!
                 action = SlotAction.BOOK;
@@ -130,6 +153,8 @@ public class SlotTimelineService {
                     .waitingCount(scheduledCount)
                     .cancellable(cancellable)
                     .cancellationDeadline(cancellationDeadline)
+                    .claimable(claimable)
+                    .claimDeadline(claimDeadline)
                     .build());
         }
 

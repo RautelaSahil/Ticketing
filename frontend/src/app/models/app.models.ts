@@ -96,7 +96,7 @@ export interface BatchBookingError {
   unavailableRooms?: string[];
 }
 
-export type SlotAction = 'BOOK' | 'JOIN_QUEUE' | 'UNAVAILABLE' | 'YOURS_BOOKED' | 'YOURS_SCHEDULED';
+export type SlotAction = 'BOOK' | 'JOIN_QUEUE' | 'CLAIM_OPEN' | 'UNAVAILABLE' | 'YOURS_BOOKED' | 'YOURS_SCHEDULED';
 
 export interface SlotTimelineItem {
   slotStart: string;
@@ -105,6 +105,8 @@ export interface SlotTimelineItem {
   waitingCount: number;
   cancellable: boolean;
   cancellationDeadline?: string;
+  claimable?: boolean;
+  claimDeadline?: string;
 }
 
 export interface SlotTimelineResponse {
@@ -147,7 +149,24 @@ export interface FutureReservationSummary {
   status: 'BOOKED' | 'SCHEDULED';
   cancellable: boolean;
   cancellationDeadline: string;
+  claimable?: boolean;
+  claimDeadline?: string;
   createdAt: string;
+}
+
+export interface ClaimSlotRequest {
+  roomId: string;
+  slotStart: string;
+}
+
+export interface ClaimSlotResponse {
+  reservationId: string;
+  roundId: string;
+  roomId: string;
+  slotStart: string;
+  status: 'BOOKED';
+  claimedAt: string;
+  message: string;
 }
 
 export interface MyFutureReservationsResponse {

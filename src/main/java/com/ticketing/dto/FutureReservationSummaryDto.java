@@ -21,5 +21,7 @@ public class FutureReservationSummaryDto {
     private ReservationStatus status;
     private boolean cancellable;
     private Instant cancellationDeadline;
+    private boolean claimable;
+    private Instant claimDeadline;
     private Instant createdAt;
 }

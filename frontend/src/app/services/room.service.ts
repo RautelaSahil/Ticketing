@@ -7,6 +7,8 @@ import {
   BookBatchRequest,
   BookRoomRequest,
   CancelReservationResponse,
+  ClaimSlotRequest,
+  ClaimSlotResponse,
   FutureBookingResponse,
   FutureBookRequest,
   GridResponse,
@@ -60,5 +62,10 @@ export class RoomService {
   // Phase 4: Cancel upcoming reservation
   cancelReservation(reservationId: string): Observable<CancelReservationResponse> {
     return this.http.post<CancelReservationResponse>(`/api/reservations/cancel/${reservationId}`, {});
+  }
+
+  // Phase 5: Atomic claim from queue
+  claimSlot(request: ClaimSlotRequest): Observable<ClaimSlotResponse> {
+    return this.http.post<ClaimSlotResponse>('/api/reservations/claim', request);
   }
 }

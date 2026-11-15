@@ -14,6 +14,7 @@ ticketing:
     future-window-hours: 24
     cancellation-cutoff-minutes: 10
     max-future-reservations-per-user: 12
+    claim-round-duration-minutes: 2
 
 logging:
   level:

@@ -7,6 +7,7 @@ import com.ticketing.exception.ResourceConflictException;
 import com.ticketing.model.Reservation;
 import com.ticketing.model.ReservationStatus;
 import com.ticketing.model.Room;
+import com.ticketing.repository.ClaimRoundRepository;
 import com.ticketing.repository.ReservationRepository;
 import com.ticketing.repository.RoomRepository;
 import com.ticketing.security.UserPrincipal;
@@ -40,6 +41,9 @@ class FutureBookingServiceTest {
     @Mock
     private ReservationRepository reservationRepository;
 
+    @Mock
+    private ClaimRoundRepository claimRoundRepository;
+
     private BookingProperties bookingProperties;
     private Clock fixedClock;
     private FutureBookingService futureBookingService;
@@ -61,6 +65,7 @@ class FutureBookingServiceTest {
         futureBookingService = new FutureBookingService(
                 roomRepository,
                 reservationRepository,
+                claimRoundRepository,
                 bookingProperties,
                 fixedClock
         );
@@ -234,5 +239,31 @@ class FutureBookingServiceTest {
         assertThatThrownBy(() -> futureBookingService.reserveFutureSlot(request, alice))
                 .isInstanceOf(ResourceConflictException.class)
                 .hasMessageContaining("cannot be queued within 10 minutes");
+    }
+
+    @Test
+    @DisplayName("Blocks direct booking when an active claim round is in progress for the slot")
+    void reserveFutureSlot_activeClaimRoundExists_rejectedWithConflict() {
+        // Slot is 30 mins ahead
+        Instant validSlot = Instant.parse("2026-11-10T12:35:00Z");
+        FutureBookRequest request = new FutureBookRequest("room-1", validSlot);
+
+        Room room = Room.builder().id("room-1").roomNumber("101").active(true).build();
+        when(roomRepository.findById("room-1")).thenReturn(Optional.of(room));
+
+        when(reservationRepository.countByUserIdAndSlotStartGreaterThanEqualAndStatusIn(
+                alice.getId(), now, List.of(ReservationStatus.BOOKED, ReservationStatus.SCHEDULED)))
+                .thenReturn(0L);
+
+        when(reservationRepository.existsByUserIdAndRoomIdAndSlotStartAndStatusIn(
+                alice.getId(), "room-1", validSlot, List.of(ReservationStatus.BOOKED, ReservationStatus.SCHEDULED)))
+                .thenReturn(false);
+
+        // Active open round is in progress!
+        when(claimRoundRepository.existsActiveOpenRound("room-1", validSlot, now)).thenReturn(true);
+
+        assertThatThrownBy(() -> futureBookingService.reserveFutureSlot(request, alice))
+                .isInstanceOf(ResourceConflictException.class)
+                .hasMessageContaining("currently open for claim by queued waiting users");
     }
 }

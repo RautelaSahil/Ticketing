@@ -258,6 +258,7 @@ interface HourlySlotGroup {
                 <div class="timeline-legend">
                   <span class="legend-item"><span class="legend-dot dot-book"></span> Free (Book Now)</span>
                   <span class="legend-item"><span class="legend-dot dot-queue"></span> Held (Join Queue &gt;10m)</span>
+                  <span class="legend-item"><span class="legend-dot dot-claim"></span> ⚡ Claim Open</span>
                   <span class="legend-item"><span class="legend-dot dot-unavailable"></span> Unavailable (&le;10m)</span>
                   <span class="legend-item"><span class="legend-dot dot-yours-booked"></span> Confirmed</span>
                   <span class="legend-item"><span class="legend-dot dot-yours-scheduled"></span> Waiting in Queue</span>
@@ -310,6 +311,7 @@ interface HourlySlotGroup {
                           class="slot-cell"
                           [class.slot-action-book]="slot.action === 'BOOK'"
                           [class.slot-action-queue]="slot.action === 'JOIN_QUEUE'"
+                          [class.slot-action-claim]="slot.action === 'CLAIM_OPEN'"
                           [class.slot-action-unavailable]="slot.action === 'UNAVAILABLE'"
                           [class.slot-action-yours-booked]="slot.action === 'YOURS_BOOKED'"
                           [class.slot-action-yours-scheduled]="slot.action === 'YOURS_SCHEDULED'"
@@ -334,6 +336,18 @@ interface HourlySlotGroup {
                                 Queue
                                 @if (slot.waitingCount > 0) {
                                   <span class="queue-count-badge">({{ slot.waitingCount }})</span>
+                                }
+                              </button>
+                            } @else if (slot.action === 'CLAIM_OPEN') {
+                              <button
+                                class="btn-slot btn-slot-claim"
+                                (click)="openClaimModal(timeline.roomId, timeline.roomNumber, slot.slotStart, slot.claimDeadline)"
+                                [disabled]="actionLoading()"
+                                title="Claim round active! Click to claim immediately."
+                              >
+                                ⚡ Claim!
+                                @if (slot.claimDeadline) {
+                                  <span class="slot-claim-timer">{{ getClaimCountdown(slot.claimDeadline) }}</span>
                                 }
                               </button>
                             } @else if (slot.action === 'UNAVAILABLE') {
@@ -383,10 +397,16 @@ interface HourlySlotGroup {
             @if (myUpcomingReservations().length > 0) {
               <div class="my-bookings-list">
                 @for (res of myUpcomingReservations(); track res.reservationId) {
-                  <div class="my-booking-row" [class.row-scheduled]="res.status === 'SCHEDULED'">
+                  <div
+                    class="my-booking-row"
+                    [class.row-scheduled]="res.status === 'SCHEDULED'"
+                    [class.row-claimable]="res.claimable"
+                  >
                     <div class="row-left">
                       <div class="row-status-pill">
-                        @if (res.status === 'BOOKED') {
+                        @if (res.claimable) {
+                          <span class="pill-claim-active">⚡ CLAIM OPEN</span>
+                        } @else if (res.status === 'BOOKED') {
                           <span class="pill-confirmed">✓ CONFIRMED</span>
                         } @else {
                           <span class="pill-queue">⏳ WAITING LIST</span>
@@ -400,7 +420,12 @@ interface HourlySlotGroup {
                     </div>
 
                     <div class="row-middle">
-                      @if (res.cancellable) {
+                      @if (res.claimable && res.claimDeadline) {
+                        <div class="claim-active-box">
+                          <span class="claim-badge-label">⚡ Round Closes In:</span>
+                          <span class="claim-badge-timer">{{ getClaimCountdown(res.claimDeadline) }}</span>
+                        </div>
+                      } @else if (res.cancellable) {
                         <div class="cancel-deadline-info">
                           <span class="deadline-label">Cancel Deadline:</span>
                           <span class="deadline-time">{{ res.cancellationDeadline | date:'shortTime' }}</span>
@@ -413,15 +438,25 @@ interface HourlySlotGroup {
                     </div>
 
                     <div class="row-right">
+                      @if (res.claimable) {
+                        <button
+                          class="btn-claim-now"
+                          (click)="openClaimModal(res.roomId, res.roomNumber, res.slotStart, res.claimDeadline)"
+                          [disabled]="actionLoading()"
+                          title="Claim this released slot now before the round closes"
+                        >
+                          ⚡ Claim Room
+                        </button>
+                      }
                       @if (res.cancellable) {
                         <button
                           class="btn-cancel-res"
                           (click)="openCancelModal(res)"
                           [disabled]="actionLoading()"
                         >
-                          ✕ Cancel Reservation
+                          ✕ Cancel
                         </button>
-                      } @else {
+                      } @else if (!res.claimable) {
                         <button
                           class="btn-cancel-res btn-disabled"
                           disabled
@@ -566,6 +601,36 @@ interface HourlySlotGroup {
               <button class="btn-secondary" (click)="closeLeaveModal()" [disabled]="actionLoading()">Cancel</button>
               <button class="btn-danger" (click)="confirmLeave()" [disabled]="actionLoading()">
                 {{ actionLoading() ? 'Leaving...' : 'Confirm Leave' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+
+      <!-- Confirmation Modal: Claim Released Room (Phase 5) -->
+      @if (pendingClaimModal(); as modal) {
+        <div class="modal-backdrop">
+          <div class="modal-card modal-card-claim">
+            <div class="claim-modal-tag">⚡ INSTANT CLAIM OPPORTUNITY</div>
+            <h3>Claim Released Room</h3>
+            <p>
+              The previous reservation for <strong>Room {{ modal.roomNumber }}</strong> was cancelled!
+              As a queued user, you are eligible to claim this slot immediately.
+            </p>
+            <div class="modal-info-box claim-info-box">
+              <div><strong>Room:</strong> Room {{ modal.roomNumber }}</div>
+              <div><strong>Interval:</strong> {{ modal.slotStart | date:'mediumDate' }} at {{ modal.slotStart | date:'HH:mm' }}</div>
+              @if (modal.deadline) {
+                <div><strong>Claim Window Closes In:</strong> <span class="claim-countdown-text">{{ getClaimCountdown(modal.deadline) }}</span></div>
+              }
+            </div>
+            <p class="modal-all-or-nothing">
+              ⚡ <strong>First-Claim-Wins Concurrency:</strong> The first queued claimant to confirm claims the room. If another user claims it before you, you will safely remain on the waiting list.
+            </p>
+            <div class="modal-actions">
+              <button class="btn-secondary" (click)="closeClaimModal()" [disabled]="actionLoading()">Cancel</button>
+              <button class="btn-claim-primary" (click)="confirmClaim()" [disabled]="actionLoading()">
+                {{ actionLoading() ? 'Claiming Slot...' : '⚡ Confirm & Claim Room' }}
               </button>
             </div>
           </div>
@@ -931,7 +996,8 @@ interface HourlySlotGroup {
     .legend-item { display: flex; align-items: center; gap: 0.35rem; color: #475569; font-weight: 500; }
     .legend-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
     .dot-book { background: #22c55e; }
-    .dot-queue { background: #f59e0b; }
+    .dot-queue { background: #d97706; }
+    .dot-claim { background: #f59e0b; box-shadow: 0 0 4px #f59e0b; }
     .dot-unavailable { background: #cbd5e1; }
     .dot-yours-booked { background: #3b82f6; }
     .dot-yours-scheduled { background: #a855f7; }
@@ -1034,6 +1100,12 @@ interface HourlySlotGroup {
       background: #fffbeb;
       border-color: #fde68a;
     }
+    .slot-cell.slot-action-claim {
+      background: #fffbeb;
+      border-color: #f59e0b;
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.4);
+      animation: pulseClaim 2s infinite ease-in-out;
+    }
     .slot-cell.slot-action-unavailable {
       background: #f8fafc;
       border-color: #e2e8f0;
@@ -1072,6 +1144,16 @@ interface HourlySlotGroup {
     .btn-slot-book:hover { background: #15803d; }
     .btn-slot-queue { background: #d97706; color: white; }
     .btn-slot-queue:hover { background: #b45309; }
+    .btn-slot-claim {
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      color: white;
+      font-weight: 800;
+      box-shadow: 0 2px 4px rgba(217, 119, 6, 0.3);
+      flex-direction: column;
+      gap: 0.1rem;
+    }
+    .btn-slot-claim:hover { background: #b45309; }
+    .slot-claim-timer { font-size: 0.62rem; font-weight: 700; opacity: 0.95; }
     .queue-count-badge { font-size: 0.65rem; background: rgba(0,0,0,0.15); padding: 0.1rem 0.25rem; border-radius: 3px; }
 
     .slot-tag-unavailable {
@@ -1146,6 +1228,11 @@ interface HourlySlotGroup {
       border-left-color: #a855f7;
       background: #faf5ff;
     }
+    .my-booking-row.row-claimable {
+      border-left: 4px solid #f59e0b;
+      background: #fffdf5;
+      box-shadow: 0 0 12px rgba(245, 158, 11, 0.2);
+    }
 
     .row-left { display: flex; flex-direction: column; gap: 0.35rem; }
     .row-status-pill { margin-bottom: 0.2rem; }
@@ -1165,6 +1252,34 @@ interface HourlySlotGroup {
       padding: 0.2rem 0.6rem;
       border-radius: 4px;
     }
+    .pill-claim-active {
+      background: #fef3c7;
+      color: #92400e;
+      border: 1px solid #fde68a;
+      font-size: 0.725rem;
+      font-weight: 900;
+      padding: 0.25rem 0.65rem;
+      border-radius: 4px;
+      letter-spacing: 0.03em;
+      animation: pulseBadge 1.8s infinite;
+    }
+    .claim-active-box { display: flex; flex-direction: column; gap: 0.2rem; }
+    .claim-badge-label { font-size: 0.75rem; font-weight: 700; color: #b45309; }
+    .claim-badge-timer { font-size: 1rem; font-weight: 900; color: #d97706; font-variant-numeric: tabular-nums; }
+
+    .btn-claim-now {
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      color: white;
+      border: none;
+      padding: 0.5rem 1.1rem;
+      border-radius: 6px;
+      font-weight: 800;
+      font-size: 0.85rem;
+      cursor: pointer;
+      box-shadow: 0 2px 4px rgba(217, 119, 6, 0.3);
+      transition: all 0.15s;
+    }
+    .btn-claim-now:hover { background: #b45309; transform: translateY(-1px); }
     .row-room-title { font-size: 1.15rem; font-weight: 700; color: #0f172a; }
     .row-slot-times { font-size: 0.85rem; color: #475569; }
 
@@ -1293,6 +1408,41 @@ interface HourlySlotGroup {
     }
     .loading-box { text-align: center; padding: 2rem; color: #64748b; }
     .spinner { font-size: 2rem; display: block; margin-bottom: 0.5rem; }
+
+    .modal-card-claim { border-top: 5px solid #f59e0b; }
+    .claim-modal-tag {
+      display: inline-block;
+      background: #fef3c7;
+      color: #92400e;
+      font-weight: 800;
+      font-size: 0.75rem;
+      padding: 0.25rem 0.6rem;
+      border-radius: 4px;
+      margin-bottom: 0.5rem;
+    }
+    .claim-info-box { background: #fffbeb; border-color: #fde68a; }
+    .claim-countdown-text { color: #d97706; font-weight: 900; font-size: 1.1rem; }
+    .btn-claim-primary {
+      background: linear-gradient(135deg, #f59e0b, #b45309);
+      color: white;
+      border: none;
+      padding: 0.65rem 1.35rem;
+      border-radius: 6px;
+      font-weight: 800;
+      font-size: 0.9rem;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(217, 119, 6, 0.4);
+    }
+    .btn-claim-primary:hover { background: #92400e; }
+    .banner-toast.warning { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
+    @keyframes pulseClaim {
+      0%, 100% { box-shadow: 0 0 6px rgba(245, 158, 11, 0.3); }
+      50% { box-shadow: 0 0 14px rgba(245, 158, 11, 0.65); }
+    }
+    @keyframes pulseBadge {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.7; }
+    }
   `],
 })
 export class DashboardComponent implements OnInit, OnDestroy {
@@ -1360,11 +1510,13 @@ export class DashboardComponent implements OnInit, OnDestroy {
   pendingLeaveReservation = signal<ActiveReservation | null>(null);
   pendingFutureBookModal = signal<{ roomId: string; roomNumber: string; slot: SlotTimelineItem } | null>(null);
   pendingCancelReservation = signal<FutureReservationSummary | null>(null);
+  pendingClaimModal = signal<{ roomId: string; roomNumber: string; slotStart: string; deadline?: string } | null>(null);
+  currentServerTime = signal<number>(Date.now());
   actionLoading = signal<boolean>(false);
 
   // Notifications
   notificationMessage = signal<string | null>(null);
-  notificationType = signal<'success' | 'error'>('success');
+  notificationType = signal<'success' | 'error' | 'warning'>('success');
   unavailableRoomsList = signal<string[]>([]);
 
   private timerIntervalId: any = null;
@@ -1571,10 +1723,64 @@ export class DashboardComponent implements OnInit, OnDestroy {
     });
   }
 
+  // --- Phase 5: Claim Methods ---
+
+  openClaimModal(roomId: string, roomNumber: string, slotStart: string, deadline?: string): void {
+    this.pendingClaimModal.set({ roomId, roomNumber, slotStart, deadline });
+  }
+
+  closeClaimModal(): void {
+    this.pendingClaimModal.set(null);
+  }
+
+  confirmClaim(): void {
+    const modal = this.pendingClaimModal();
+    if (!modal) return;
+
+    this.actionLoading.set(true);
+    this.roomService.claimSlot({ roomId: modal.roomId, slotStart: modal.slotStart }).subscribe({
+      next: (res) => {
+        this.actionLoading.set(false);
+        this.closeClaimModal();
+        this.showNotification(`⚡ ${res.message || 'Slot successfully claimed! Your reservation is confirmed.'}`, 'success');
+        this.loadMyBookings();
+        if (this.selectedTimelineRoomId()) {
+          this.loadTimeline(this.selectedTimelineRoomId()!);
+        }
+      },
+      error: (err) => {
+        this.actionLoading.set(false);
+        this.closeClaimModal();
+        const msg = err?.error?.message || 'Failed to claim slot';
+        if (err.status === 409) {
+          this.showNotification(`⚠️ ${msg}`, 'warning');
+        } else {
+          this.showNotification(msg, 'error');
+        }
+        this.loadMyBookings();
+        if (this.selectedTimelineRoomId()) {
+          this.loadTimeline(this.selectedTimelineRoomId()!);
+        }
+      },
+    });
+  }
+
+  getClaimCountdown(deadlineStr?: string): string {
+    if (!deadlineStr) return '';
+    const nowMs = this.currentServerTime();
+    const diffMs = new Date(deadlineStr).getTime() - nowMs;
+    if (diffMs <= 0) return 'Expired';
+    const totalSec = Math.floor(diffMs / 1000);
+    const m = Math.floor(totalSec / 60);
+    const s = totalSec % 60;
+    return `${m}m ${s < 10 ? '0' : ''}${s}s`;
+  }
+
   // --- Flip and Timer Countdown Helpers ---
 
   private tick(): void {
     const currentServerTimeMs = Date.now() + this.serverTimeOffsetMs;
+    this.currentServerTime.set(currentServerTimeMs);
 
     // Tick down active reservations
     this.activeReservations.update((reservations) =>
@@ -1729,10 +1935,10 @@ export class DashboardComponent implements OnInit, OnDestroy {
 
   // --- Notifications & Helpers ---
 
-  showNotification(msg: string, type: 'success' | 'error'): void {
+  showNotification(msg: string, type: 'success' | 'error' | 'warning'): void {
     this.notificationMessage.set(msg);
     this.notificationType.set(type);
-    if (type === 'success') {
+    if (type !== 'error') {
       this.unavailableRoomsList.set([]);
     }
     setTimeout(() => {

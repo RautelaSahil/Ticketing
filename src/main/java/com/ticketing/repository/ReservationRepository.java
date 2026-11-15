@@ -28,6 +28,10 @@ public interface ReservationRepository extends MongoRepository<Reservation, Stri
     boolean existsByUserIdAndRoomIdAndSlotStartAndStatusIn(
             String userId, String roomId, Instant slotStart, Collection<ReservationStatus> statuses);
 
+    // Phase 5 claim check: find a user's specific live reservation for a room and slot
+    java.util.Optional<Reservation> findByUserIdAndRoomIdAndSlotStartAndStatus(
+            String userId, String roomId, Instant slotStart, ReservationStatus status);
+
     // Phase 3 multi-room user duplicate check
     List<Reservation> findByUserIdAndRoomIdInAndSlotStartAndStatusIn(
             String userId, Collection<String> roomIds, Instant slotStart, Collection<ReservationStatus> statuses);

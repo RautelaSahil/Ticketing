@@ -3,8 +3,10 @@ package com.ticketing.service;
 import com.ticketing.config.BookingProperties;
 import com.ticketing.dto.FutureReservationSummaryDto;
 import com.ticketing.dto.MyFutureReservationsResponse;
+import com.ticketing.model.ClaimRound;
 import com.ticketing.model.Reservation;
 import com.ticketing.model.ReservationStatus;
+import com.ticketing.repository.ClaimRoundRepository;
 import com.ticketing.repository.ReservationRepository;
 import com.ticketing.repository.RoomRepository;
 import com.ticketing.security.UserPrincipal;
@@ -17,6 +19,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -28,6 +31,7 @@ public class MyReservationsService {
 
     private final ReservationRepository reservationRepository;
     private final RoomRepository roomRepository;
+    private final ClaimRoundRepository claimRoundRepository;
     private final BookingProperties bookingProperties;
     private final Clock clock;
 
@@ -64,12 +68,36 @@ public class MyReservationsService {
         Map<String, String> roomNumberMap = roomRepository.findAllById(roomIds).stream()
                 .collect(Collectors.toMap(r -> r.getId(), r -> r.getRoomNumber()));
 
-        // 3. Map to summary DTO with server-computed cancellable flag and cancellationDeadline
+        // 3. Batch fetch active open rounds for user's SCHEDULED slots
+        Map<String, List<Instant>> scheduledByRoom = reservations.stream()
+                .filter(r -> r.getStatus() == ReservationStatus.SCHEDULED)
+                .collect(Collectors.groupingBy(r -> r.getRoomId(), Collectors.mapping(r -> r.getSlotStart(), Collectors.toList())));
+
+        Map<String, ClaimRound> openRoundMap = new HashMap<>();
+        for (Map.Entry<String, List<Instant>> entry : scheduledByRoom.entrySet()) {
+            List<ClaimRound> activeRounds = claimRoundRepository.findActiveOpenRoundsForRoomAndSlots(
+                    entry.getKey(), entry.getValue(), now);
+            for (ClaimRound round : activeRounds) {
+                openRoundMap.put(round.getRoomId() + "_" + round.getSlotStart(), round);
+            }
+        }
+
+        // 4. Map to summary DTO with server-computed cancellable and claimable flags
         List<FutureReservationSummaryDto> dtoList = new ArrayList<>(reservations.size());
         for (Reservation r : reservations) {
             boolean cancellable = TimeSlotUtils.isCancellationAllowed(r.getSlotStart(), now, cutoff);
             Instant deadline = r.getSlotStart().minus(cutoff);
             String roomNumber = roomNumberMap.getOrDefault(r.getRoomId(), "Unknown");
+
+            boolean claimable = false;
+            Instant claimDeadline = null;
+            if (r.getStatus() == ReservationStatus.SCHEDULED) {
+                ClaimRound round = openRoundMap.get(r.getRoomId() + "_" + r.getSlotStart());
+                if (round != null && round.getExpiresAt().isAfter(now)) {
+                    claimable = true;
+                    claimDeadline = round.getExpiresAt();
+                }
+            }
 
             dtoList.add(FutureReservationSummaryDto.builder()
                     .reservationId(r.getId())
@@ -80,6 +108,8 @@ public class MyReservationsService {
                     .status(r.getStatus())
                     .cancellable(cancellable)
                     .cancellationDeadline(deadline)
+                    .claimable(claimable)
+                    .claimDeadline(claimDeadline)
                     .createdAt(r.getCreatedAt())
                     .build());
         }

@@ -119,8 +119,25 @@ public class DataInitializer implements ApplicationRunner {
         verifyCollectionIndexes("rooms");
         verifyCollectionIndexes("users");
         verifyCollectionIndexes("reservations");
+        verifyCollectionIndexes("claim_rounds");
         verifyCollectionIndexes("notifications");
         verifyRequiredReservationIndexes();
+        verifyRequiredClaimRoundIndexes();
+    }
+
+    private void verifyRequiredClaimRoundIndexes() {
+        try {
+            List<IndexInfo> indexes = mongoTemplate.indexOps("claim_rounds").getIndexInfo();
+            boolean hasUniqueOpenRound = indexes.stream()
+                    .anyMatch(i -> "uniq_open_round_room_slot".equals(i.getName()) && i.isUnique());
+            if (hasUniqueOpenRound) {
+                log.info("✅ Verified critical Phase 5 index 'uniq_open_round_room_slot' is ACTIVE and UNIQUE.");
+            } else {
+                log.warn("⚠️ Warning: 'uniq_open_round_room_slot' not found in claim_rounds index list! Verifying auto-index-creation.");
+            }
+        } catch (Exception e) {
+            log.warn("Could not verify claim_rounds indexes: {}", e.getMessage());
+        }
     }
 
     private void verifyRequiredReservationIndexes() {

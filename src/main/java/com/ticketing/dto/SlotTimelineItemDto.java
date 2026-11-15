@@ -18,4 +18,6 @@ public class SlotTimelineItemDto {
     private long waitingCount;
     private boolean cancellable;
     private Instant cancellationDeadline;
+    private boolean claimable;
+    private Instant claimDeadline;
 }

@@ -39,11 +39,21 @@ public class BookingProperties {
      */
     private int maxFutureReservationsPerUser = 12;
 
+    /**
+     * Phase 5 claim round duration in minutes (e.g. 2 minutes).
+     * Defaults to 2.
+     */
+    private int claimRoundDurationMinutes = 2;
+
     public Duration getFutureWindowDuration() {
         return Duration.ofHours(futureWindowHours);
     }
 
     public Duration getCancellationCutoffDuration() {
         return Duration.ofMinutes(cancellationCutoffMinutes);
+    }
+
+    public Duration getClaimRoundDuration() {
+        return Duration.ofMinutes(claimRoundDurationMinutes);
     }
 }
