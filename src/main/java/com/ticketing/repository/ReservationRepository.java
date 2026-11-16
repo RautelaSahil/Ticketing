@@ -51,4 +51,7 @@ public interface ReservationRepository extends MongoRepository<Reservation, Stri
     // A user's own reservations, soonest first, so they can view and revoke future slots
     List<Reservation> findByUserIdAndStatusInOrderBySlotStartAsc(
             String userId, Collection<ReservationStatus> statuses);
+
+    // Phase 6 failure worker: find all SCHEDULED reservations reaching or past the cutoff (slotStart <= cutoffThreshold)
+    List<Reservation> findByStatusAndSlotStartLessThanEqual(ReservationStatus status, Instant cutoffThreshold);
 }

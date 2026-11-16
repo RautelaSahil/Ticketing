@@ -14,6 +14,9 @@ import {
   GridResponse,
   LeaveResponse,
   MyFutureReservationsResponse,
+  NotificationInboxResponse,
+  ActiveClaimsResponse,
+  NotificationItem,
   ReservationResponse,
   SlotTimelineResponse,
 } from '../models/app.models';
@@ -67,5 +70,22 @@ export class RoomService {
   // Phase 5: Atomic claim from queue
   claimSlot(request: ClaimSlotRequest): Observable<ClaimSlotResponse> {
     return this.http.post<ClaimSlotResponse>('/api/reservations/claim', request);
+  }
+
+  // Phase 6: Notifications & Inbox
+  getNotificationInbox(): Observable<NotificationInboxResponse> {
+    return this.http.get<NotificationInboxResponse>('/api/notifications/inbox');
+  }
+
+  getActiveClaims(): Observable<ActiveClaimsResponse> {
+    return this.http.get<ActiveClaimsResponse>('/api/notifications/active-claims');
+  }
+
+  markNotificationAsRead(id: string): Observable<NotificationItem> {
+    return this.http.post<NotificationItem>(`/api/notifications/${id}/read`, {});
+  }
+
+  markAllNotificationsAsRead(): Observable<{ markedCount: number; message: string }> {
+    return this.http.post<{ markedCount: number; message: string }>('/api/notifications/read-all', {});
   }
 }

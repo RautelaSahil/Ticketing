@@ -175,3 +175,36 @@ export interface MyFutureReservationsResponse {
   reservations: FutureReservationSummary[];
 }
 
+export type NotificationType = 'CLAIM_OPPORTUNITY' | 'SCHEDULE_FAILURE';
+export type NotificationStatus = 'PENDING' | 'CLAIMED' | 'EXPIRED' | 'READ';
+
+export interface NotificationItem {
+  id: string;
+  userId: string;
+  roomId: string;
+  roomNumber: string;
+  slotStart: string;
+  slotEnd?: string;
+  type: NotificationType;
+  status: NotificationStatus;
+  roundId?: string;
+  createdAt: string;
+  expiresAt?: string;
+  isRead: boolean;
+}
+
+export interface NotificationInboxResponse {
+  serverTime: string;
+  unreadCount: number;
+  unreadFailureCount: number;
+  activeClaimCount: number;
+  notifications: NotificationItem[];
+}
+
+export interface ActiveClaimsResponse {
+  serverTime: string;
+  totalCount: number;
+  claims: NotificationItem[];
+}
+
+

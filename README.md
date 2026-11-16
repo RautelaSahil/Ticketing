@@ -68,6 +68,7 @@ This project addresses each problem with the following design decisions:
 | Competitive Claiming | When an owner cancels more than 10 minutes before start, queued users compete for the slot. The winner is promoted to `BOOKED` atomically. |
 | Stranger Guard | Users who are not in the queue cannot take a slot that has an active claim round. |
 | Safe Cancellation | Owners can cancel future slots up to 10 minutes before start. Inside that window, cancellation is locked. |
+| Dual Notification Center | Ephemeral `CLAIM_OPPORTUNITY` alerts dispatch to waiting users when slots open; permanent `SCHEDULE_FAILURE` notices record unfulfilled requests at the 10m cutoff. |
 
 ---
 
@@ -338,7 +339,16 @@ All endpoints require authentication (except login) and are prefixed with `/api`
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `POST` | `/api/claims/claim` | Atomically claim an open slot during an active `ClaimRound`. |
+| `POST` | `/api/reservations/claim` | Atomically claim an open slot during an active `ClaimRound`. |
+
+### Notifications and inbox
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/notifications/inbox` | List all notifications for the user (newest first) with unread and active-claim counts. |
+| `GET` | `/api/notifications/active-claims` | List currently valid, unexpired claim opportunities for the user. |
+| `POST` | `/api/notifications/{id}/read` | Mark a specific failure notification as `READ` (with ownership checks). |
+| `POST` | `/api/notifications/read-all` | Mark all pending failure notifications as `READ`. |
 
 ---
 

@@ -3,9 +3,13 @@ package com.ticketing.service;
 import com.ticketing.config.BookingProperties;
 import com.ticketing.model.ClaimRound;
 import com.ticketing.model.ClaimRoundStatus;
+import com.ticketing.model.Notification;
+import com.ticketing.model.NotificationStatus;
+import com.ticketing.model.NotificationType;
 import com.ticketing.model.Reservation;
 import com.ticketing.model.ReservationStatus;
 import com.ticketing.repository.ClaimRoundRepository;
+import com.ticketing.repository.NotificationRepository;
 import com.ticketing.repository.ReservationRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -36,6 +40,9 @@ class ClaimRoundServiceTest {
     private ClaimRoundRepository claimRoundRepository;
 
     @Mock
+    private NotificationRepository notificationRepository;
+
+    @Mock
     private ReservationRepository reservationRepository;
 
     @Mock
@@ -57,6 +64,7 @@ class ClaimRoundServiceTest {
         fixedClock = Clock.fixed(now, ZoneOffset.UTC);
         claimRoundService = new ClaimRoundService(
                 claimRoundRepository,
+                notificationRepository,
                 reservationRepository,
                 claimTransactionalService,
                 bookingProperties,
@@ -122,6 +130,20 @@ class ClaimRoundServiceTest {
         assertThat(captured.getSlotStart()).isEqualTo(slotStart);
         // Expiry should be now + 2 minutes (12:02), since 12:02 < 12:20 (slotStart - 10m)
         assertThat(captured.getExpiresAt()).isEqualTo(now.plus(Duration.ofMinutes(2)));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Notification>> notifCaptor = ArgumentCaptor.forClass(List.class);
+        verify(notificationRepository).saveAll(notifCaptor.capture());
+        List<Notification> capturedNotifs = notifCaptor.getValue();
+        assertThat(capturedNotifs).hasSize(1);
+        Notification notif = capturedNotifs.get(0);
+        assertThat(notif.getUserId()).isEqualTo("u-bob");
+        assertThat(notif.getRoomId()).isEqualTo("room-1");
+        assertThat(notif.getSlotStart()).isEqualTo(slotStart);
+        assertThat(notif.getType()).isEqualTo(NotificationType.CLAIM_OPPORTUNITY);
+        assertThat(notif.getStatus()).isEqualTo(NotificationStatus.PENDING);
+        assertThat(notif.getRoundId()).isEqualTo("round-1");
+        assertThat(notif.getExpiresAt()).isEqualTo(now.plus(Duration.ofMinutes(2)));
     }
 
     @Test

@@ -6,6 +6,8 @@ import com.ticketing.exception.ResourceConflictException;
 import com.ticketing.exception.ResourceNotFoundException;
 import com.ticketing.model.ClaimRound;
 import com.ticketing.model.ClaimRoundStatus;
+import com.ticketing.model.Notification;
+import com.ticketing.model.NotificationStatus;
 import com.ticketing.model.Reservation;
 import com.ticketing.model.ReservationStatus;
 import com.ticketing.model.Room;
@@ -105,6 +107,20 @@ public class ClaimTransactionalService {
             mongoTemplate.save(scheduledRes);
             log.info("User '{}' successfully claimed room '{}' for slot {}",
                     currentUser.getUsername(), room.getRoomNumber(), slotStart);
+
+            // 6. Invalidate claim notifications for this round inside the same transaction
+            // 6a. Mark winner's notification as CLAIMED
+            Query winnerNotifQuery = new Query(Criteria.where("roundId").is(round.getId())
+                    .and("userId").is(currentUser.getId())
+                    .and("status").is(NotificationStatus.PENDING));
+            Update winnerNotifUpdate = new Update().set("status", NotificationStatus.CLAIMED);
+            mongoTemplate.updateFirst(winnerNotifQuery, winnerNotifUpdate, Notification.class);
+
+            // 6b. Bulk mark remaining queued users' notifications for this round as EXPIRED
+            Query losersNotifQuery = new Query(Criteria.where("roundId").is(round.getId())
+                    .and("status").is(NotificationStatus.PENDING));
+            Update losersNotifUpdate = new Update().set("status", NotificationStatus.EXPIRED);
+            mongoTemplate.updateMulti(losersNotifQuery, losersNotifUpdate, Notification.class);
 
             return ClaimSlotResponse.builder()
                     .reservationId(scheduledRes.getId())

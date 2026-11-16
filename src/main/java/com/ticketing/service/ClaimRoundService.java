@@ -6,9 +6,13 @@ import com.ticketing.dto.ClaimSlotResponse;
 import com.ticketing.exception.ResourceConflictException;
 import com.ticketing.model.ClaimRound;
 import com.ticketing.model.ClaimRoundStatus;
+import com.ticketing.model.Notification;
+import com.ticketing.model.NotificationStatus;
+import com.ticketing.model.NotificationType;
 import com.ticketing.model.Reservation;
 import com.ticketing.model.ReservationStatus;
 import com.ticketing.repository.ClaimRoundRepository;
+import com.ticketing.repository.NotificationRepository;
 import com.ticketing.repository.ReservationRepository;
 import com.ticketing.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +26,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 @Slf4j
@@ -30,6 +35,7 @@ import java.util.Optional;
 public class ClaimRoundService {
 
     private final ClaimRoundRepository claimRoundRepository;
+    private final NotificationRepository notificationRepository;
     private final ReservationRepository reservationRepository;
     private final ClaimTransactionalService claimTransactionalService;
     private final BookingProperties bookingProperties;
@@ -94,8 +100,29 @@ public class ClaimRoundService {
 
         try {
             ClaimRound saved = claimRoundRepository.insert(round);
-            log.info("Opened claim round '{}' for room '{}' at {} with {} queued users. Expires at: {}",
-                    saved.getId(), roomId, slotStart, queued.size(), effectiveExpiresAt);
+
+            List<Notification> claimNotifications = queued.stream()
+                    .map(res -> res.getUserId())
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .map(userId -> Notification.builder()
+                            .userId(userId)
+                            .roomId(roomId)
+                            .slotStart(slotStart)
+                            .type(NotificationType.CLAIM_OPPORTUNITY)
+                            .status(NotificationStatus.PENDING)
+                            .roundId(saved.getId())
+                            .createdAt(now)
+                            .expiresAt(effectiveExpiresAt)
+                            .build())
+                    .toList();
+
+            if (!claimNotifications.isEmpty()) {
+                notificationRepository.saveAll(claimNotifications);
+            }
+
+            log.info("Opened claim round '{}' for room '{}' at {} with {} queued users and {} notifications. Expires at: {}",
+                    saved.getId(), roomId, slotStart, queued.size(), claimNotifications.size(), effectiveExpiresAt);
             return Optional.of(saved);
         } catch (DuplicateKeyException e) {
             log.warn("An OPEN claim round already exists for room '{}' at {}. Skipping duplicate creation.",

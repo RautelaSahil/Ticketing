@@ -6,6 +6,7 @@ import { RoomService } from '../../services/room.service';
 import {
   ActiveReservation,
   FutureReservationSummary,
+  NotificationItem,
   RoomGridItem,
   SlotAction,
   SlotTimelineItem,
@@ -30,6 +31,17 @@ interface HourlySlotGroup {
           <h1>Room Reservation System</h1>
         </div>
         <div class="user-meta">
+          <button
+            class="btn-bell"
+            [class.has-unread]="unreadNotificationCount() > 0"
+            (click)="switchTab('inbox')"
+            title="Notifications & Claims"
+          >
+            🔔
+            @if (unreadNotificationCount() > 0) {
+              <span class="bell-badge">{{ unreadNotificationCount() }}</span>
+            }
+          </button>
           @if (authService.currentUser(); as user) {
             <span class="user-greeting">
               Logged in as: <strong>{{ user.profileName }}</strong>
@@ -65,6 +77,16 @@ interface HourlySlotGroup {
             📋 My Upcoming Reservations
             @if (myUpcomingReservations().length > 0) {
               <span class="tab-badge">{{ myUpcomingReservations().length }}</span>
+            }
+          </button>
+          <button
+            class="tab-btn"
+            [class.active]="activeTab() === 'inbox'"
+            (click)="switchTab('inbox')"
+          >
+            🔔 Inbox & Claims
+            @if (unreadNotificationCount() > 0) {
+              <span class="tab-badge alert-badge">{{ unreadNotificationCount() }}</span>
             }
           </button>
         </div>
@@ -476,6 +498,175 @@ interface HourlySlotGroup {
                 <small>Visit the "24-Hour Room Timeline" tab to reserve future slots up to 24 hours ahead.</small>
               </div>
             }
+          </section>
+        }
+
+        <!-- ========================================== -->
+        <!-- TAB 4: INBOX & CLAIMS (PHASE 6)            -->
+        <!-- ========================================== -->
+        @if (activeTab() === 'inbox') {
+          <section class="section inbox-section">
+            <div class="section-header inbox-header">
+              <div>
+                <h2>🔔 Notifications & Claim Center</h2>
+                <span class="section-tagline">Real-time claim opportunities and schedule outcome history</span>
+              </div>
+              <div class="inbox-header-actions">
+                @if (unreadFailureCount() > 0) {
+                  <button class="btn-mark-all-read" (click)="markAllRead()" [disabled]="actionLoading()">
+                    ✓ Mark Failures Read
+                  </button>
+                }
+                <button class="btn-refresh-inbox" (click)="refreshNotifications()" [disabled]="inboxLoading()" title="Refresh inbox">
+                  🔄 {{ inboxLoading() ? 'Refreshing...' : 'Refresh' }}
+                </button>
+              </div>
+            </div>
+
+            <!-- SECTION 1: ACTIVE CLAIM OPPORTUNITIES (TOP) -->
+            <div class="inbox-subsection claims-subsection">
+              <div class="subsection-title">
+                <span class="pulse-icon">⚡</span>
+                <h3>Active Claim Opportunities</h3>
+                @if (activeClaims().length > 0) {
+                  <span class="badge-claim-count">{{ activeClaims().length }} Open</span>
+                }
+              </div>
+
+              @if (activeClaims().length > 0) {
+                <div class="claims-cards-grid">
+                  @for (claim of activeClaims(); track claim.id) {
+                    <div class="claim-opportunity-card" [class.claim-card-expired]="isClaimExpired(claim.expiresAt)">
+                      <div class="claim-card-header">
+                        <span class="claim-pill">⚡ CLAIM WINDOW OPEN</span>
+                        <span class="claim-timer-pill">
+                          ⏱️ {{ getClaimCountdown(claim.expiresAt) }}
+                        </span>
+                      </div>
+                      <div class="claim-card-body">
+                        <div class="claim-room-title">Room {{ claim.roomNumber }}</div>
+                        <div class="claim-slot-detail">
+                          📅 {{ claim.slotStart | date:'mediumDate' }} &nbsp;•&nbsp;
+                          <strong>{{ claim.slotStart | date:'HH:mm' }} – {{ claim.slotEnd | date:'HH:mm' }}</strong>
+                        </div>
+                        <p class="claim-card-note">
+                          This room was cancelled by the previous owner. As a queued user, you can claim it right now!
+                        </p>
+                      </div>
+                      <div class="claim-card-actions">
+                        <button
+                          class="btn-claim-action"
+                          [disabled]="actionLoading() || isClaimExpired(claim.expiresAt)"
+                          (click)="openClaimModal(claim.roomId, claim.roomNumber, claim.slotStart, claim.expiresAt)"
+                        >
+                          {{ isClaimExpired(claim.expiresAt) ? 'Window Closed' : '⚡ Claim This Slot' }}
+                        </button>
+                      </div>
+                    </div>
+                  }
+                </div>
+              } @else {
+                <div class="empty-inbox-box">
+                  <span class="empty-icon">⚡</span>
+                  <p>No active claim rounds for your waitlisted rooms right now.</p>
+                  <small>When a booked room on your waiting list is cancelled, real-time claim alerts appear here with a countdown.</small>
+                </div>
+              }
+            </div>
+
+            <!-- SECTION 2: NOTIFICATION & FAILURE HISTORY (BELOW) -->
+            <div class="inbox-subsection history-subsection">
+              <div class="subsection-title">
+                <span class="history-icon">📜</span>
+                <h3>Notification & Schedule History</h3>
+              </div>
+
+              @if (historyNotifications().length > 0) {
+                <div class="notifications-history-list">
+                  @for (notif of historyNotifications(); track notif.id) {
+                    <div
+                      class="history-row"
+                      [class.row-unread]="!notif.isRead && notif.type === 'SCHEDULE_FAILURE'"
+                      [class.row-claimed]="notif.status === 'CLAIMED'"
+                      [class.row-expired]="notif.status === 'EXPIRED'"
+                      [class.row-failed]="notif.type === 'SCHEDULE_FAILURE'"
+                    >
+                      <div class="history-left">
+                        <div class="history-icon-wrapper">
+                          @if (notif.type === 'CLAIM_OPPORTUNITY') {
+                            @if (notif.status === 'CLAIMED') {
+                              <span class="status-icon icon-success">🏆</span>
+                            } @else if (notif.status === 'EXPIRED') {
+                              <span class="status-icon icon-muted">⏱️</span>
+                            } @else {
+                              <span class="status-icon icon-amber">⚡</span>
+                            }
+                          } @else {
+                            <span class="status-icon icon-danger">⚠️</span>
+                          }
+                        </div>
+                        <div class="history-text">
+                          <div class="history-title-line">
+                            <strong>
+                              @if (notif.type === 'CLAIM_OPPORTUNITY') {
+                                @if (notif.status === 'CLAIMED') {
+                                  Won Claim: Room {{ notif.roomNumber }}
+                                } @else if (notif.status === 'EXPIRED') {
+                                  Round Ended: Room {{ notif.roomNumber }}
+                                } @else {
+                                  Claim Available: Room {{ notif.roomNumber }}
+                                }
+                              } @else {
+                                Schedule Unfulfilled: Room {{ notif.roomNumber }}
+                              }
+                            </strong>
+                            @if (notif.type === 'SCHEDULE_FAILURE' && !notif.isRead) {
+                              <span class="pill-new">UNREAD</span>
+                            }
+                          </div>
+                          <div class="history-desc">
+                            @if (notif.type === 'CLAIM_OPPORTUNITY') {
+                              @if (notif.status === 'CLAIMED') {
+                                You successfully claimed this slot! Your reservation is confirmed.
+                              } @else if (notif.status === 'EXPIRED') {
+                                The claim round closed or was won by another queued user.
+                              } @else {
+                                Slot is open for claiming until {{ notif.expiresAt | date:'HH:mm:ss' }}.
+                              }
+                            } @else {
+                              10-minute cutoff reached before start. Your waiting list request could not be accommodated.
+                            }
+                          </div>
+                          <div class="history-meta">
+                            📅 Slot: {{ notif.slotStart | date:'mediumDate' }} at {{ notif.slotStart | date:'HH:mm' }} &nbsp;•&nbsp;
+                            Received: {{ notif.createdAt | date:'short' }}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div class="history-right">
+                        @if (notif.type === 'SCHEDULE_FAILURE' && !notif.isRead) {
+                          <button class="btn-mark-single-read" (click)="markAsRead(notif.id)" [disabled]="actionLoading()">
+                            Mark Read
+                          </button>
+                        } @else if (notif.type === 'SCHEDULE_FAILURE' && notif.isRead) {
+                          <span class="text-read-check">✓ Read</span>
+                        } @else if (notif.type === 'CLAIM_OPPORTUNITY') {
+                          <span class="badge-status-tag" [class]="'tag-' + notif.status.toLowerCase()">
+                            {{ notif.status }}
+                          </span>
+                        }
+                      </div>
+                    </div>
+                  }
+                </div>
+              } @else {
+                <div class="empty-inbox-box">
+                  <span class="empty-icon">📭</span>
+                  <p>No historical notifications yet.</p>
+                </div>
+              }
+            </div>
           </section>
         }
       </main>
@@ -1440,8 +1631,300 @@ interface HourlySlotGroup {
       50% { box-shadow: 0 0 14px rgba(245, 158, 11, 0.65); }
     }
     @keyframes pulseBadge {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.7; }
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.8; transform: scale(1.08); }
+    }
+
+    /* Bell and Unread Badge */
+    .btn-bell {
+      background: none;
+      border: 1px solid #cbd5e1;
+      border-radius: 50%;
+      width: 38px;
+      height: 38px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      font-size: 1.15rem;
+      transition: all 0.2s;
+    }
+    .btn-bell:hover { background: #f1f5f9; }
+    .btn-bell.has-unread { border-color: #f59e0b; background: #fffbeb; }
+    .bell-badge {
+      position: absolute;
+      top: -4px;
+      right: -4px;
+      background: #dc2626;
+      color: white;
+      border-radius: 10px;
+      font-size: 0.68rem;
+      font-weight: 800;
+      min-width: 18px;
+      height: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 4px;
+      border: 2px solid white;
+      animation: pulseBadge 2s infinite;
+    }
+    .tab-badge.alert-badge {
+      background: #dc2626;
+      color: white;
+      animation: pulseBadge 2s infinite;
+    }
+
+    /* Phase 6 Inbox Layout */
+    .inbox-section {
+      max-width: 1000px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 2rem;
+    }
+    .inbox-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.5rem;
+    }
+    .inbox-header-actions {
+      display: flex;
+      gap: 0.75rem;
+      align-items: center;
+    }
+    .btn-mark-all-read {
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      padding: 0.45rem 0.85rem;
+      border-radius: 6px;
+      font-size: 0.825rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: #334155;
+    }
+    .btn-mark-all-read:hover { background: #e2e8f0; }
+    .btn-refresh-inbox {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      color: #1e40af;
+      padding: 0.45rem 0.85rem;
+      border-radius: 6px;
+      font-size: 0.825rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-refresh-inbox:hover { background: #dbeafe; }
+    .inbox-subsection {
+      background: white;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 1.5rem;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+    .subsection-title {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1.25rem;
+    }
+    .subsection-title h3 {
+      margin: 0;
+      font-size: 1.15rem;
+      color: #0f172a;
+    }
+    .badge-claim-count {
+      background: #fef3c7;
+      color: #92400e;
+      font-size: 0.75rem;
+      font-weight: 800;
+      padding: 0.2rem 0.55rem;
+      border-radius: 12px;
+    }
+    .pulse-icon { font-size: 1.25rem; }
+    .history-icon { font-size: 1.25rem; }
+
+    /* Active Claims Cards */
+    .claims-cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 1.25rem;
+    }
+    .claim-opportunity-card {
+      border: 2px solid #f59e0b;
+      background: #fffdf5;
+      border-radius: 10px;
+      padding: 1.2rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: 0 4px 12px rgba(245, 158, 11, 0.15);
+      animation: pulseClaim 2.5s infinite;
+      transition: all 0.2s;
+    }
+    .claim-card-expired {
+      border-color: #cbd5e1;
+      background: #f8fafc;
+      opacity: 0.75;
+      animation: none;
+      box-shadow: none;
+    }
+    .claim-card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.75rem;
+    }
+    .claim-pill {
+      background: #fef3c7;
+      color: #92400e;
+      font-size: 0.7rem;
+      font-weight: 800;
+      padding: 0.2rem 0.5rem;
+      border-radius: 4px;
+    }
+    .claim-timer-pill {
+      background: #fff;
+      border: 1px solid #fde68a;
+      color: #b45309;
+      font-weight: 800;
+      font-size: 0.8rem;
+      padding: 0.2rem 0.5rem;
+      border-radius: 4px;
+    }
+    .claim-room-title {
+      font-size: 1.25rem;
+      font-weight: 800;
+      color: #0f172a;
+      margin-bottom: 0.25rem;
+    }
+    .claim-slot-detail {
+      font-size: 0.875rem;
+      color: #475569;
+      margin-bottom: 0.5rem;
+    }
+    .claim-card-note {
+      font-size: 0.8rem;
+      color: #64748b;
+      line-height: 1.35;
+      margin: 0 0 1.25rem;
+    }
+    .btn-claim-action {
+      width: 100%;
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      color: white;
+      border: none;
+      padding: 0.65rem;
+      border-radius: 6px;
+      font-weight: 800;
+      font-size: 0.9rem;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(217, 119, 6, 0.35);
+      transition: all 0.2s;
+    }
+    .btn-claim-action:hover:not(:disabled) {
+      background: #b45309;
+      box-shadow: 0 4px 10px rgba(217, 119, 6, 0.45);
+    }
+    .btn-claim-action:disabled {
+      background: #cbd5e1;
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+
+    /* History List */
+    .notifications-history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+    .history-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 1rem 1.25rem;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      background: #f8fafc;
+      transition: all 0.2s;
+    }
+    .history-row.row-unread {
+      background: #fffbeb;
+      border-color: #fde68a;
+    }
+    .history-row.row-claimed {
+      background: #f0fdf4;
+      border-color: #bbf7d0;
+    }
+    .history-left {
+      display: flex;
+      gap: 1rem;
+      align-items: flex-start;
+    }
+    .history-icon-wrapper {
+      font-size: 1.4rem;
+      line-height: 1;
+      padding-top: 0.15rem;
+    }
+    .history-title-line {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.95rem;
+      color: #0f172a;
+      margin-bottom: 0.25rem;
+    }
+    .pill-new {
+      background: #dc2626;
+      color: white;
+      font-size: 0.65rem;
+      font-weight: 800;
+      padding: 0.1rem 0.35rem;
+      border-radius: 4px;
+    }
+    .history-desc {
+      font-size: 0.85rem;
+      color: #475569;
+      margin-bottom: 0.35rem;
+      line-height: 1.4;
+    }
+    .history-meta {
+      font-size: 0.775rem;
+      color: #94a3b8;
+    }
+    .btn-mark-single-read {
+      background: white;
+      border: 1px solid #cbd5e1;
+      padding: 0.35rem 0.75rem;
+      border-radius: 5px;
+      font-size: 0.775rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: #334155;
+    }
+    .btn-mark-single-read:hover { background: #f1f5f9; }
+    .text-read-check {
+      color: #16a34a;
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+    .badge-status-tag {
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 0.25rem 0.55rem;
+      border-radius: 4px;
+    }
+    .tag-claimed { background: #dcfce7; color: #15803d; }
+    .tag-expired { background: #f1f5f9; color: #64748b; }
+    .tag-pending { background: #fef3c7; color: #92400e; }
+    .empty-inbox-box {
+      text-align: center;
+      padding: 2.5rem 1.5rem;
+      background: #f8fafc;
+      border: 1px dashed #cbd5e1;
+      border-radius: 8px;
     }
   `],
 })
@@ -1450,8 +1933,17 @@ export class DashboardComponent implements OnInit, OnDestroy {
   private roomService = inject(RoomService);
   private router = inject(Router);
 
-  // Tab State: 'next-interval' | 'timeline' | 'my-bookings'
-  activeTab = signal<'next-interval' | 'timeline' | 'my-bookings'>('next-interval');
+  // Tab State: 'next-interval' | 'timeline' | 'my-bookings' | 'inbox'
+  activeTab = signal<'next-interval' | 'timeline' | 'my-bookings' | 'inbox'>('next-interval');
+
+  // Phase 6: Notification Inbox State
+  inboxNotifications = signal<NotificationItem[]>([]);
+  activeClaims = signal<NotificationItem[]>([]);
+  unreadNotificationCount = signal<number>(0);
+  unreadFailureCount = signal<number>(0);
+  activeClaimCount = signal<number>(0);
+  inboxLoading = signal<boolean>(false);
+  historyNotifications = computed(() => this.inboxNotifications());
 
   // Next-Interval Grid State
   rooms = signal<RoomGridItem[]>([]);
@@ -1526,23 +2018,37 @@ export class DashboardComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.refreshAll();
 
+    // Visibility listener to pause background polling when tab is hidden
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this.handleVisibilityChange);
+    }
+
     // 1-second countdown ticker
     this.timerIntervalId = setInterval(() => {
       this.tick();
     }, 1000);
 
-    // 10-second polling for grid updates
+    // 8-second polling for grid updates, inbox, and claims
     this.pollIntervalId = setInterval(() => {
       this.pollBackgroundData();
-    }, 10000);
+    }, 8000);
   }
 
   ngOnDestroy(): void {
     if (this.timerIntervalId) clearInterval(this.timerIntervalId);
     if (this.pollIntervalId) clearInterval(this.pollIntervalId);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    }
   }
 
-  switchTab(tab: 'next-interval' | 'timeline' | 'my-bookings'): void {
+  private handleVisibilityChange = () => {
+    if (typeof document !== 'undefined' && !document.hidden) {
+      this.pollBackgroundData();
+    }
+  };
+
+  switchTab(tab: 'next-interval' | 'timeline' | 'my-bookings' | 'inbox'): void {
     this.activeTab.set(tab);
     if (tab === 'timeline') {
       if (!this.selectedTimelineRoomId() && this.rooms().length > 0) {
@@ -1552,6 +2058,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
       }
     } else if (tab === 'my-bookings') {
       this.loadMyBookings();
+    } else if (tab === 'inbox') {
+      this.loadNotifications(true);
     }
   }
 
@@ -1559,15 +2067,22 @@ export class DashboardComponent implements OnInit, OnDestroy {
     this.loadGrid();
     this.loadActiveRooms();
     this.loadMyBookings();
+    this.loadNotifications();
   }
 
   private pollBackgroundData(): void {
+    if (typeof document !== 'undefined' && document.hidden) {
+      return; // Tab hidden - pause background polling
+    }
     this.loadGrid();
     this.loadActiveRooms();
+    this.loadNotifications();
     if (this.activeTab() === 'my-bookings') {
       this.loadMyBookings();
     } else if (this.activeTab() === 'timeline' && this.selectedTimelineRoomId()) {
       this.loadTimeline(this.selectedTimelineRoomId()!);
+    } else if (this.activeTab() === 'inbox') {
+      this.loadNotifications();
     }
   }
 
@@ -1744,6 +2259,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
         this.closeClaimModal();
         this.showNotification(`⚡ ${res.message || 'Slot successfully claimed! Your reservation is confirmed.'}`, 'success');
         this.loadMyBookings();
+        this.loadNotifications();
         if (this.selectedTimelineRoomId()) {
           this.loadTimeline(this.selectedTimelineRoomId()!);
         }
@@ -1758,11 +2274,83 @@ export class DashboardComponent implements OnInit, OnDestroy {
           this.showNotification(msg, 'error');
         }
         this.loadMyBookings();
+        this.loadNotifications();
         if (this.selectedTimelineRoomId()) {
           this.loadTimeline(this.selectedTimelineRoomId()!);
         }
       },
     });
+  }
+
+  // --- Phase 6: Notification & Inbox Methods ---
+
+  loadNotifications(showSpinner = false): void {
+    if (showSpinner) this.inboxLoading.set(true);
+    this.roomService.getNotificationInbox().subscribe({
+      next: (resp) => {
+        this.inboxNotifications.set(resp.notifications || []);
+        this.unreadNotificationCount.set(resp.unreadCount || 0);
+        this.unreadFailureCount.set(resp.unreadFailureCount || 0);
+        this.activeClaimCount.set(resp.activeClaimCount || 0);
+        if (showSpinner) this.inboxLoading.set(false);
+      },
+      error: () => {
+        if (showSpinner) this.inboxLoading.set(false);
+      },
+    });
+
+    this.roomService.getActiveClaims().subscribe({
+      next: (resp) => {
+        this.activeClaims.set(resp.claims || []);
+      },
+      error: () => {},
+    });
+  }
+
+  refreshNotifications(): void {
+    this.loadNotifications(true);
+  }
+
+  markAsRead(id: string): void {
+    this.actionLoading.set(true);
+    this.roomService.markNotificationAsRead(id).subscribe({
+      next: () => {
+        this.actionLoading.set(false);
+        this.inboxNotifications.update((list) =>
+          list.map((item) => (item.id === id ? { ...item, status: 'READ', isRead: true } : item))
+        );
+        this.unreadFailureCount.update((c) => Math.max(0, c - 1));
+        this.unreadNotificationCount.update((c) => Math.max(0, c - 1));
+      },
+      error: () => {
+        this.actionLoading.set(false);
+        this.showNotification('Could not mark notification as read', 'error');
+      },
+    });
+  }
+
+  markAllRead(): void {
+    this.actionLoading.set(true);
+    this.roomService.markAllNotificationsAsRead().subscribe({
+      next: () => {
+        this.actionLoading.set(false);
+        this.inboxNotifications.update((list) =>
+          list.map((item) => (item.type === 'SCHEDULE_FAILURE' ? { ...item, status: 'READ', isRead: true } : item))
+        );
+        this.unreadNotificationCount.update((c) => Math.max(0, c - this.unreadFailureCount()));
+        this.unreadFailureCount.set(0);
+        this.showNotification('✓ All failure notifications marked as read', 'success');
+      },
+      error: () => {
+        this.actionLoading.set(false);
+        this.showNotification('Could not mark all notifications as read', 'error');
+      },
+    });
+  }
+
+  isClaimExpired(deadlineStr?: string): boolean {
+    if (!deadlineStr) return true;
+    return new Date(deadlineStr).getTime() <= this.currentServerTime();
   }
 
   getClaimCountdown(deadlineStr?: string): string {

@@ -5,6 +5,7 @@ import com.ticketing.dto.ClaimSlotResponse;
 import com.ticketing.exception.ResourceConflictException;
 import com.ticketing.model.ClaimRound;
 import com.ticketing.model.ClaimRoundStatus;
+import com.ticketing.model.Notification;
 import com.ticketing.model.Reservation;
 import com.ticketing.model.ReservationStatus;
 import com.ticketing.model.Room;
@@ -247,5 +248,7 @@ class ClaimTransactionalServiceTest {
 
         assertThat(scheduledRes.getStatus()).isEqualTo(ReservationStatus.BOOKED);
         verify(mongoTemplate).save(scheduledRes);
+        verify(mongoTemplate).updateFirst(any(Query.class), any(Update.class), eq(Notification.class));
+        verify(mongoTemplate).updateMulti(any(Query.class), any(Update.class), eq(Notification.class));
     }
 }
