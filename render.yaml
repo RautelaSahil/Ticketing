@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: ticketing-room-reservation
+    runtime: docker
+    plan: free
+    region: oregon
+    buildCommand: ""
+    startCommand: ""
+    envVars:
+      - key: MONGODB_URI
+        sync: false

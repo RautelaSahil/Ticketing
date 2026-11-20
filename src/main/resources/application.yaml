@@ -4,9 +4,9 @@ spring:
   data:
     mongodb:
       auto-index-creation: true
-      uri: mongodb://localhost:27017/ticketing?replicaSet=rs0
+      uri: ${MONGODB_URI:mongodb://localhost:27017/ticketing?replicaSet=rs0}
 server:
-  port: 8080
+  port: ${PORT:8080}
 
 ticketing:
   booking:

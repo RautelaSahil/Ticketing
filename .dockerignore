@@ -1,0 +1,9 @@
+.git
+.github
+.vscode
+.idea
+target/
+frontend/node_modules/
+frontend/.angular/
+frontend/dist/
+*.log

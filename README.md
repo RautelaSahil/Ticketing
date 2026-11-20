@@ -25,6 +25,8 @@ Key features:
 4. [Tech Stack](#tech-stack)
 5. [Prerequisites](#prerequisites)
 6. [Quick Start](#quick-start)
+   - [Local Development](#local-development)
+   - [Deploying to Render](#deploying-to-render-cloud-hosting)
 7. [Seed Data and Credentials](#seed-data-and-credentials)
 8. [Running Tests](#running-tests)
 9. [API Reference](#api-reference)
@@ -60,6 +62,8 @@ This project addresses each problem with the following design decisions:
 
 | Feature | Description |
 |---|---|
+| Redesigned Minimalist UI | Monochromatic Inter typography, sticky pinned header & nav, and smooth scrollable room list sized for desktop/mobile. |
+| 42 Conference Rooms | Complete catalog across Floors 1 through 7 and Letters A through F with diverse capacities (2–10 seats) and equipment. |
 | Upcoming Grid | Shows room availability for the next 5-minute interval and refreshes automatically. |
 | Active Room Panel | Shows a live occupancy countdown for the logged-in user, with an immediate "Leave Room" button. |
 | Multi-Room Batching | Reserve up to 5 rooms at once. If any room is contested or unavailable, the whole transaction rolls back. |
@@ -69,6 +73,7 @@ This project addresses each problem with the following design decisions:
 | Stranger Guard | Users who are not in the queue cannot take a slot that has an active claim round. |
 | Safe Cancellation | Owners can cancel future slots up to 10 minutes before start. Inside that window, cancellation is locked. |
 | Dual Notification Center | Ephemeral `CLAIM_OPPORTUNITY` alerts dispatch to waiting users when slots open; permanent `SCHEDULE_FAILURE` notices record unfulfilled requests at the 10m cutoff. |
+| Single-Container Cloud Deploy | Dockerfile and `render.yaml` pre-configured to build Angular + Spring Boot together for 1-click Render hosting. |
 
 ---
 
@@ -246,6 +251,27 @@ The frontend runs at `http://localhost:4200`. The dev proxy is preconfigured to 
 2. Log in with one of the seeded accounts (see below).
 3. Try reserving a room in the upcoming grid, browsing the 24-hour timeline, joining a waitlist, and testing cancellation claim rounds.
 
+### Step 6: Deploying to Render (Cloud Hosting)
+
+The project includes a production-ready, multi-stage `Dockerfile` and `render.yaml` Blueprint that builds the Angular frontend, embeds the static assets into Spring Boot, and serves everything as a single high-performance Web Service.
+
+1. **Push your code to GitHub**:
+   ```bash
+   git add .
+   git commit -m "deploy: configure Docker and Render Blueprint"
+   git push origin main
+   ```
+2. **Set up MongoDB Atlas (Free M0 Cluster)**:
+   - Create a free cluster at [mongodb.com/cloud/atlas](https://www.mongodb.com/cloud/atlas).
+   - In **Network Access**, allow access from anywhere (`0.0.0.0/0`).
+   - In **Database Access**, create a user and copy the connection string:
+     `mongodb+srv://<user>:<password>@cluster0.abcde.mongodb.net/ticketing?retryWrites=true&w=majority`
+3. **Deploy on Render**:
+   - Go to [dashboard.render.com](https://dashboard.render.com/) and click **New +** → **Blueprint** (or **Web Service** with Docker runtime).
+   - Select your repository `RautelaSahil/Ticketing`.
+   - Set the `MONGODB_URI` environment variable to your MongoDB Atlas connection string.
+   - Click **Apply**. Render will automatically build the multi-stage Docker image and provide a live URL!
+
 ---
 
 ## Seed Data and Credentials
@@ -259,16 +285,20 @@ On first startup, `DataInitializer.java` seeds the database automatically.
 | `alice` | `Password123!` | `ROLE_USER` | Primary test account |
 | `bob` | `Password123!` | `ROLE_USER` | Secondary account for concurrency and claim tests |
 
-### Conference rooms
+### Conference rooms (Redesigned Catalog: 42 Rooms)
 
-| Room | Capacity | Floor | Projector | Status |
-|---|---|---|---|---|
-| 101 | 4 seats | 1 | Yes | Active |
-| 102 | 6 seats | 1 | No | Active |
-| 103 | 2 seats | 1 | No | Active |
-| 201 | 8 seats | 2 | Yes | Active |
-| 202 | 4 seats | 2 | No | Active |
-| 203 | 10 seats | 2 | Yes | Active |
+The room catalog consists of **42 rooms** spanning **Floors 1 through 7** and **Letters A through F** (`1A` to `7F`), seeded automatically by `DataInitializer.java`:
+
+| Room Suffix | Room Function / Type | Capacity | Projector Included |
+|---|---|---|---|
+| **A** (e.g. 1A, 2A ... 7A) | Small Meeting / Presentation | 4 seats | Yes |
+| **B** (e.g. 1B, 2B ... 7B) | Medium Conference Room | 6 seats | No |
+| **C** (e.g. 1C, 2C ... 7C) | Focus Pod / 1-on-1 Interview | 2 seats | No |
+| **D** (e.g. 1D, 2D ... 7D) | Large Team Collaboration | 8 seats | Yes |
+| **E** (e.g. 1E, 2E ... 7E) | Standard Meeting Room | 4 seats | No |
+| **F** (e.g. 1F, 2F ... 7F) | Executive Boardroom | 10 seats | Yes |
+
+*Total: 6 rooms per floor × 7 floors = 42 distinct rooms.*
 
 ---
 
@@ -278,7 +308,7 @@ The test suite covers unit logic, MongoDB transaction rollbacks, race conditions
 
 ### Backend tests
 
-Runs all 87+ Spring Boot unit and multi-threaded integration tests:
+Runs all 105 Spring Boot unit and multi-threaded integration tests:
 
 ```bash
 # Windows

@@ -14,6 +14,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,49 +39,38 @@ public class DataInitializer implements ApplicationRunner {
     }
 
     private void seedRoomsIfEmpty() {
-        if (roomRepository.count() == 0) {
-            log.info("Seeding initial room catalog...");
-            List<Room> initialRooms = List.of(
-                    Room.builder()
-                            .roomNumber("101")
-                            .capacity(4)
-                            .metadata(Map.of("floor", 1, "hasProjector", true))
+        boolean hasNewCatalog = roomRepository.existsByRoomNumber("1A") && roomRepository.count() >= 42;
+        if (!hasNewCatalog) {
+            log.info("Seeding/updating room catalog to floors 1-7 and rooms A-F...");
+            if (roomRepository.existsByRoomNumber("101") || roomRepository.count() < 42) {
+                roomRepository.deleteAll();
+            }
+            List<Room> initialRooms = new ArrayList<>();
+            char[] letters = new char[]{'A', 'B', 'C', 'D', 'E', 'F'};
+            for (int floor = 1; floor <= 7; floor++) {
+                for (char letter : letters) {
+                    String roomNumber = floor + String.valueOf(letter);
+                    int capacity = switch (letter) {
+                        case 'A' -> 4;
+                        case 'B' -> 6;
+                        case 'C' -> 2;
+                        case 'D' -> 8;
+                        case 'E' -> 4;
+                        case 'F' -> 10;
+                        default -> 4;
+                    };
+                    boolean hasProjector = (letter == 'A' || letter == 'D' || letter == 'F');
+                    initialRooms.add(Room.builder()
+                            .roomNumber(roomNumber)
+                            .capacity(capacity)
+                            .metadata(Map.of("floor", floor, "hasProjector", hasProjector))
                             .active(true)
-                            .build(),
-                    Room.builder()
-                            .roomNumber("102")
-                            .capacity(6)
-                            .metadata(Map.of("floor", 1, "hasProjector", false))
-                            .active(true)
-                            .build(),
-                    Room.builder()
-                            .roomNumber("103")
-                            .capacity(2)
-                            .metadata(Map.of("floor", 1, "hasProjector", false))
-                            .active(true)
-                            .build(),
-                    Room.builder()
-                            .roomNumber("201")
-                            .capacity(8)
-                            .metadata(Map.of("floor", 2, "hasProjector", true))
-                            .active(true)
-                            .build(),
-                    Room.builder()
-                            .roomNumber("202")
-                            .capacity(4)
-                            .metadata(Map.of("floor", 2, "hasProjector", false))
-                            .active(true)
-                            .build(),
-                    Room.builder()
-                            .roomNumber("203")
-                            .capacity(10)
-                            .metadata(Map.of("floor", 2, "hasProjector", true))
-                            .active(true)
-                            .build()
-            );
+                            .build());
+                }
+            }
 
             roomRepository.saveAll(initialRooms);
-            log.info("Successfully seeded {} rooms.", initialRooms.size());
+            log.info("Successfully seeded {} rooms (1A to 7F).", initialRooms.size());
         } else {
             log.info("Rooms collection already seeded (count: {}).", roomRepository.count());
         }

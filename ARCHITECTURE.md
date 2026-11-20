@@ -102,8 +102,8 @@ sequenceDiagram
     participant Tx as BatchBookingTransactionalService
     participant DB as MongoDB (reservations)
 
-    User->>Angular: Click "Reserve Room 101"
-    Angular->>API: POST /api/bookings/batch {roomIds: ["101"]}
+    User->>Angular: Click "Reserve Room 1A"
+    Angular->>API: POST /api/bookings/batch {roomIds: ["1A"]}
     API->>Tx: executeBatchBooking(userId, roomIds, nextSlotStart)
     
     activate Tx
@@ -130,7 +130,7 @@ sequenceDiagram
 ---
 
 ### 3.2 Multi-Room Batch Booking (ACID All-or-Nothing)
-Users can select up to 5 rooms simultaneously in a single reservation request (e.g., reserving Room 101, 102, and 201 for a team).
+Users can select up to 5 rooms simultaneously in a single reservation request (e.g., reserving Room 1A, 1B, and 2A for a team).
 
 ```mermaid
 flowchart TD
@@ -255,14 +255,14 @@ sequenceDiagram
     participant Tx as ClaimTransactionalService
     participant DB as MongoDB
 
-    Note over API: Claim Round #101 is OPEN (Expires in 2 mins)
+    Note over API: Claim Round for Room 1A is OPEN (Expires in 2 mins)
 
     Stranger->>API: POST /api/bookings/future (Direct Reserve)
     API-->>Stranger: 409 Conflict: "Slot is currently under claim by waiting users"
 
     par Simultaneous Claims
-        Alice->>API: POST /api/claims/claim {roomId: "101", slotStart}
-        Bob->>API: POST /api/claims/claim {roomId: "101", slotStart}
+        Alice->>API: POST /api/claims/claim {roomId: "1A", slotStart}
+        Bob->>API: POST /api/claims/claim {roomId: "1A", slotStart}
     end
 
     API->>Tx: Alice: claimSlotTransactional()
@@ -301,7 +301,7 @@ sequenceDiagram
 ```json
 {
   "_id": "6729a1b2c3d4e5f6a7b8c9d0",
-  "roomNumber": "101",
+  "roomNumber": "1A",
   "capacity": 4,
   "metadata": {
     "floor": 1,
@@ -310,6 +310,7 @@ sequenceDiagram
   "active": true
 }
 ```
+* **Catalog Structure**: 42 rooms spanning Floors 1–7 and Suffixes A–F (Capacities: A: 4 seats with projector, B: 6 seats, C: 2 seats, D: 8 seats with projector, E: 4 seats, F: 10 seats with projector).
 * **Indexes**:
   - `_id_`: Default MongoDB primary key.
   - `roomNumber`: Unique index `{ roomNumber: 1 }`.
@@ -410,3 +411,38 @@ sequenceDiagram
 - **Custom `UserPrincipal`**: Injected directly into the SecurityContext upon successful login, packing `userId`, `username`, and `authorities`. Every controller reads the authenticated user directly from the session without executing secondary MongoDB user lookups.
 - **CSRF Protection**: Stateful `CookieCsrfTokenRepository` with `HttpOnly = false` on the cookie so Angular's `HttpClientXsrfModule` automatically reads and attaches the `X-XSRF-TOKEN` header on mutating requests (`POST`, `PUT`, `DELETE`).
 - **Global Error Handling**: `GlobalExceptionHandler` intercepts domain exceptions (`ResourceConflictException`, `BadRequestException`, `ResourceNotFoundException`, `DataIntegrityViolationException`) and maps them to clean, predictable JSON responses with standard HTTP status codes (`400`, `401`, `403`, `404`, `409`, `500`).
+
+---
+
+## 6. Production & Cloud Deployment Architecture (Render)
+
+For containerized cloud deployment on **Render**, the application uses a unified single-service architecture where Spring Boot embeds and serves the Angular 19 SPA from a single port.
+
+```mermaid
+flowchart LR
+    Client["Browser Client"] -- "GET / or /login" --> Render["Render Web Service (Port 10000 / $PORT)"]
+    Client -- "POST /api/*" --> Render
+    
+    subgraph Container["Unified Docker Container (Eclipse Temurin JRE 21)"]
+        direction TB
+        Static["Embedded Angular Static Assets\n(classpath:/static/)"]
+        MvcConfig["SpaWebMvcConfig\n(PathResourceResolver)"]
+        Controllers["Spring Boot REST Controllers\n(/api/**)"]
+        
+        Render --> MvcConfig
+        MvcConfig -- "API Request" --> Controllers
+        MvcConfig -- "Asset or SPA Route" --> Static
+    end
+    
+    Controllers -- "Transactions & Queries" --> Atlas[("MongoDB Atlas (Replica Set)\n$MONGODB_URI")]
+```
+
+### 6.1 Multi-Stage Dockerfile Lifecycle
+1. **Stage 1 (`node:20-alpine`)**: Runs `npm ci && npm run build` inside `frontend/` to produce optimized production bundle files in `dist/frontend/browser`.
+2. **Stage 2 (`maven:3.9.9-eclipse-temurin-21-alpine`)**: Copies the compiled Angular output directly into `src/main/resources/static/`, builds the Spring Boot `.jar` via `mvn clean package -DskipTests`.
+3. **Stage 3 (`eclipse-temurin:21-jre-alpine`)**: Packages only the executable JAR on a minimal Alpine runtime image (~180MB total size).
+
+### 6.2 Key Production Advantages
+- **Zero CORS**: Because the frontend and backend are hosted on the identical origin, all relative `/api/...` calls succeed with zero cross-origin configuration or reverse proxy overhead.
+- **Client Route Fallback (`SpaWebMvcConfig`)**: Direct browser reloads on non-root SPA routes (e.g., `/dashboard`, `/timeline`, `/inbox`) are automatically resolved to `/static/index.html` while preserving 404 behavior for `/api/**`.
+- **Dynamic Port & Mongo Config**: Binds dynamically to Render's `${PORT}` and uses `${MONGODB_URI}` for MongoDB Atlas replica sets.
