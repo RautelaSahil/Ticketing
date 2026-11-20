@@ -1,1 +1,599 @@
-/* You can add global styles to this file, and also import other style files */
+/* ---------- tokens: black, white, two greys. That's the whole palette. ---------- */
+:root {
+  --bg: #fff;
+  --ink: #111;
+  --mid: #6b6b6b;
+  --faint: #a8a8a8;
+  --line: #ebebeb;
+  --fill: #f5f5f5;
+  --font: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111;
+    --ink: #f2f2f2;
+    --mid: #9a9a9a;
+    --faint: #5e5e5e;
+    --line: #252525;
+    --fill: #1b1b1b;
+  }
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  height: 100%;
+}
+
+body {
+  font: 400 15px/1.55 var(--font);
+  background: var(--bg);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.wrap {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 0 24px;
+  width: 100%;
+}
+
+.app-layout {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.sticky-header {
+  flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  z-index: 50;
+}
+
+.mid {
+  color: var(--mid);
+}
+
+.faint {
+  color: var(--faint);
+}
+
+.n {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- header + nav: text only ---------- */
+header.app-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 28px 0 20px;
+}
+
+.logo {
+  font-weight: 600;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+
+.me {
+  position: relative;
+}
+
+.me > button {
+  color: var(--mid);
+}
+
+.me > button:hover {
+  color: var(--ink);
+}
+
+.pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 16px;
+  min-width: 160px;
+  z-index: 50;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+}
+
+.pop p {
+  margin-bottom: 8px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.pop button {
+  color: var(--mid);
+  font-size: 14px;
+}
+
+.pop button:hover {
+  color: var(--ink);
+}
+
+nav.app-nav {
+  display: flex;
+  gap: 24px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+
+nav.app-nav button {
+  padding: 10px 0;
+  color: var(--mid);
+  white-space: nowrap;
+  border-bottom: 1px solid transparent;
+  margin-bottom: -1px;
+}
+
+nav.app-nav button[aria-selected="true"] {
+  color: var(--ink);
+  border-color: var(--ink);
+  font-weight: 500;
+}
+
+.badge {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 5px;
+  margin-left: 6px;
+  border-radius: 9px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+  font-weight: 600;
+}
+
+/* in a room: one quiet line on every tab */
+.presence {
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  font-size: 14px;
+}
+
+main.app-main {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 32px 0 120px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+main.app-main::-webkit-scrollbar {
+  width: 6px;
+}
+
+main.app-main::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+main.app-main::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 3px;
+}
+
+main.app-main::-webkit-scrollbar-thumb:hover {
+  background: var(--mid);
+}
+
+h1.page-title {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.lead {
+  margin: 6px 0 28px;
+}
+
+.top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+/* ---------- buttons ---------- */
+.btn {
+  padding: 7px 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+.btn.solid {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+}
+
+.btn.solid:hover:not(:disabled) {
+  opacity: 0.85;
+}
+
+.btn:disabled {
+  color: var(--faint);
+  cursor: not-allowed;
+  border-color: var(--line);
+}
+
+.link {
+  color: var(--mid);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.link:hover {
+  color: var(--ink);
+}
+
+/* ---------- rows: the only layout primitive ---------- */
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+  width: 100%;
+  text-align: left;
+}
+
+.list > .row:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.row .t {
+  font-weight: 500;
+}
+
+.row .s {
+  color: var(--mid);
+  font-size: 14px;
+}
+
+/* room rows: select by tapping anywhere on the row */
+.room .dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid var(--faint);
+  flex: none;
+}
+
+.room[aria-pressed="true"] .dot {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.room[aria-pressed="true"] .t {
+  font-weight: 600;
+}
+
+.room:hover:not(:disabled) .dot {
+  border-color: var(--ink);
+}
+
+.room:disabled {
+  cursor: not-allowed;
+  color: var(--faint);
+}
+
+.room:disabled .s,
+.room:disabled .t {
+  color: var(--faint);
+}
+
+.room:disabled .dot {
+  border-style: dotted;
+  border-color: var(--line);
+}
+
+.room .l {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+.bar {
+  position: fixed;
+  inset: auto 0 0 0;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  padding: 16px 0;
+  z-index: 40;
+}
+
+.bar .wrap {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+/* ---------- timeline: states are shapes ---------- */
+.pager {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.pager button {
+  color: var(--mid);
+  padding: 4px 8px;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.pager button:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.pager button:disabled {
+  color: var(--faint);
+  cursor: not-allowed;
+}
+
+.scroll {
+  overflow-x: auto;
+  margin: 20px -24px 0;
+  padding: 0 24px;
+}
+
+.mx {
+  display: grid;
+  grid-template-columns: 72px repeat(12, 28px);
+  gap: 6px 4px;
+  align-items: center;
+  min-width: max-content;
+}
+
+.mx .th {
+  font-size: 11px;
+  color: var(--faint);
+  white-space: nowrap;
+}
+
+.mx .rn {
+  font-size: 14px;
+}
+
+.c {
+  height: 24px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: transparent;
+  display: block;
+  width: 100%;
+}
+
+.c:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+.c.booked {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.c.waitlist {
+  background: repeating-linear-gradient(135deg, transparent 0 3px, var(--faint) 3px 4px);
+  border-style: dashed;
+  border-color: var(--faint);
+}
+
+.c.yours {
+  background: var(--bg);
+  border: 2px solid var(--ink);
+  position: relative;
+}
+
+.c.yours::after {
+  content: "";
+  position: absolute;
+  inset: 5px 8px;
+  background: var(--ink);
+  border-radius: 1px;
+}
+
+.c.closed {
+  background: var(--fill);
+  border-color: var(--fill);
+  cursor: not-allowed;
+}
+
+.c[aria-pressed="true"] {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.key {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--mid);
+  margin-top: 20px;
+}
+
+.key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.key i {
+  width: 18px;
+  height: 14px;
+  border-radius: 3px;
+  border: 1px solid var(--line);
+  display: inline-block;
+}
+
+.detail {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+/* ---------- reservations + inbox ---------- */
+h2,
+h2.group-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mid);
+  margin: 36px 0 8px;
+}
+
+h2:first-of-type,
+h2.group-title:first-of-type {
+  margin-top: 0;
+}
+
+.unread .t {
+  font-weight: 600;
+}
+
+.unread .t::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink);
+  margin-right: 10px;
+  vertical-align: middle;
+}
+
+.claim {
+  border: 1px solid var(--ink);
+  border-radius: 12px;
+  padding: 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 32px;
+}
+
+/* ---------- minimal modal overlay ---------- */
+.minimal-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+.minimal-modal-card {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 28px;
+  max-width: 380px;
+  width: calc(100% - 32px);
+  color: var(--ink);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+}
+
+.minimal-modal-card h2 {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.minimal-modal-card p {
+  margin: 8px 0 24px;
+  color: var(--mid);
+  font-size: 14px;
+}
+
+.minimal-modal-card .dialog-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+/* ---------- alert / notification banners ---------- */
+.notice {
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-bottom: 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.notice.error {
+  border-color: var(--ink);
+  background: var(--fill);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .room .dot, .btn, .c {
+    transition: all 0.12s;
+  }
+}
