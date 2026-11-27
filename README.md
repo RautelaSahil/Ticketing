@@ -25,8 +25,6 @@ Key features:
 4. [Tech Stack](#tech-stack)
 5. [Prerequisites](#prerequisites)
 6. [Quick Start](#quick-start)
-   - [Local Development](#local-development)
-   - [Deploying to Render](#deploying-to-render-cloud-hosting)
 7. [Seed Data and Credentials](#seed-data-and-credentials)
 8. [Running Tests](#running-tests)
 9. [API Reference](#api-reference)
@@ -73,7 +71,6 @@ This project addresses each problem with the following design decisions:
 | Stranger Guard | Users who are not in the queue cannot take a slot that has an active claim round. |
 | Safe Cancellation | Owners can cancel future slots up to 10 minutes before start. Inside that window, cancellation is locked. |
 | Dual Notification Center | Ephemeral `CLAIM_OPPORTUNITY` alerts dispatch to waiting users when slots open; permanent `SCHEDULE_FAILURE` notices record unfulfilled requests at the 10m cutoff. |
-| Single-Container Cloud Deploy | Dockerfile and `render.yaml` pre-configured to build Angular + Spring Boot together for 1-click Render hosting. |
 
 ---
 
@@ -250,27 +247,6 @@ The frontend runs at `http://localhost:4200`. The dev proxy is preconfigured to 
 1. Go to [http://localhost:4200](http://localhost:4200).
 2. Log in with one of the seeded accounts (see below).
 3. Try reserving a room in the upcoming grid, browsing the 24-hour timeline, joining a waitlist, and testing cancellation claim rounds.
-
-### Step 6: Deploying to Render (Cloud Hosting)
-
-The project includes a production-ready, multi-stage `Dockerfile` and `render.yaml` Blueprint that builds the Angular frontend, embeds the static assets into Spring Boot, and serves everything as a single high-performance Web Service.
-
-1. **Push your code to GitHub**:
-   ```bash
-   git add .
-   git commit -m "deploy: configure Docker and Render Blueprint"
-   git push origin main
-   ```
-2. **Set up MongoDB Atlas (Free M0 Cluster)**:
-   - Create a free cluster at [mongodb.com/cloud/atlas](https://www.mongodb.com/cloud/atlas).
-   - In **Network Access**, allow access from anywhere (`0.0.0.0/0`).
-   - In **Database Access**, create a user and copy the connection string:
-     `mongodb+srv://<user>:<password>@cluster0.abcde.mongodb.net/ticketing?retryWrites=true&w=majority`
-3. **Deploy on Render**:
-   - Go to [dashboard.render.com](https://dashboard.render.com/) and click **New +** → **Blueprint** (or **Web Service** with Docker runtime).
-   - Select your repository `RautelaSahil/Ticketing`.
-   - Set the `MONGODB_URI` environment variable to your MongoDB Atlas connection string.
-   - Click **Apply**. Render will automatically build the multi-stage Docker image and provide a live URL!
 
 ---
 
